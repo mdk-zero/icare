@@ -42,14 +42,14 @@ const steps = [
     step: "02",
     title: "Work the Case",
     description:
-      "Assess the patient, chart it, make the calls. Every click gets logged as you go, not after.",
+      "Work through the patient's care and demonstrate each skill. Your instructor rates every step against the same checklist.",
     icon: ICONS.bolt,
   },
   {
     step: "03",
     title: "Check Your Score",
     description:
-      "See what you got right, what you missed, and exactly what to practice next — same day, not next week.",
+      "See what you got right, what needs practice, and a review quiz on your weakest skills — not weeks later.",
     icon: ICONS.star,
   },
 ];
@@ -60,31 +60,31 @@ const roles = [
   {
     title: "Students",
     description:
-      "Engage with patient cases, practice EHR charting, adaptive quizzes, and track your competency growth through detailed analytics — all at your own pace.",
+      "Work through patient cases and return demonstrations, take quizzes that come back to your weak skills, study from the Library, and follow your own progress — on the mobile app or the web.",
     action: "Sign in to practice",
-    href: " ",
-    highlights: ["Patient Cases", "Adaptive Quizzes", "EHR Charting"],
+    href: "/login",
+    highlights: ["Patient Cases & Return Demonstrations", "Review quizzes on weak skills", "Library with AI study tips"],
     icon: ICONS.academicCap,
   },
   {
     title: "Instructors",
     description:
-      "Create patient cases and quizzes with AI assistance, monitor student performance in real time, and generate student reports.",
-    action: "Create an instructor account",
+      "Build patient cases, return demonstrations and quizzes with AI assistance, rate students on Taylor’s skill checklists, and run your groups, library and reports.",
+    action: "Ask for an instructor account",
     href: "/signup",
-    highlights: ["AI-assisted CMS", "Student performance monitoring", "Detailed Analytics"],
+    highlights: ["AI-assisted patient cases and quizzes", "Checklist grading by group", "Analytics and PDF reports"],
     icon: ICONS.userGroup,
   },
   {
     title: "Deans & Program Chairs",
     description:
-      "Manage students, instructors, and rooms from a single system. Access institution-wide analytics, audit logs, and configuration settings to keep your program running smoothly.",
-    action: "Set up your program",
+      "Manage students, instructors, courses, the curriculum and wards from a single system, and see where the whole program stands.",
+    action: "Contact us to set up your program",
     href: "/signup",
     highlights: [
-      "Centralized user and room management",
-      "Institution-wide analytics and reporting",
-      "Full audit trail and compliance logs",
+      "Students, instructors, courses and wards in one place",
+      "Program-wide analytics and PDF reports",
+      "Activity log of changes across the program",
     ],
     icon: ICONS.shieldCheck,
   },
@@ -95,19 +95,19 @@ const comparison = [
     dimension: "Learning path",
     traditional: "All students follow the same curriculum regardless of existing skill gaps.",
     icare:
-      "ML points each student to the quizzes that target their weak areas.",
+      "Bayesian Knowledge Tracing tracks each student’s skills, and review quizzes bring back what they got wrong, weakest first.",
     icon: ICONS.bolt,
   },
   {
     dimension: "Scoring",
     traditional: "Competency scoring varies between evaluators, introducing bias.",
-    icare: "Every student is rated on the same skill checklists, and quizzes are scored automatically.",
+    icare: "Every student is rated on the same Taylor’s skill checklists, and quizzes are scored automatically.",
     icon: ICONS.scale,
   },
   {
     dimension: "Practice",
     traditional: "Learning relies heavily on textbooks, lectures, and passive study.",
-    icare: "Realistic patient cases build clinical judgment through active practice.",
+    icare: "Patient cases and return demonstrations build clinical judgment through active practice.",
     icon: ICONS.heart,
   },
   {
@@ -119,57 +119,36 @@ const comparison = [
   },
 ];
 
-const testimonials = [
-  {
-    quote:
-      "iCARE++ transformed how our students prepare for clinical rotations. The adaptive patient cases are remarkably realistic, and the ML-driven feedback helps them identify exactly where they need to improve.",
-    name: "Dr. Rebecca Chen",
-    role: "Dean, College of Nursing",
-  },
-  {
-    quote:
-      "The EHR documentation module is a game-changer. Our students graduate already familiar with electronic charting workflows, giving them a real advantage in clinical placements.",
-    name: "Prof. James Okonkwo",
-    role: "Clinical Education Director",
-  },
-  {
-    quote:
-      "As a student, I love that the platform adapts to my skill level. The vitals monitoring patient cases helped me recognize deterioration signs that I later encountered in my actual hospital rotation.",
-    name: "Maria Santos",
-    role: "Senior Nursing Student",
-  },
-];
-
 const faqs = [
   {
     question: "Who can use iCARE++?",
     answer:
-      "iCARE++ is designed for nursing students, laboratory instructors, and program administrators at institutions of all sizes — from diploma programs to university-level nursing schools. The platform supports multiple cohorts and can be configured for your program’s specific curriculum.",
+      "iCARE++ is for nursing students, laboratory instructors, and the Deans and Program Chairs who run a nursing program. Accounts are created with the program: ask the team through the contact form, and students then sign in on the mobile app or the web.",
   },
   {
     question: "How does the ML-driven assessment work?",
     answer:
-      "Three kinds of model work together. Random Forest and Logistic Regression models flag the students who may need intervention. Bayesian Knowledge Tracing estimates how well each student knows every skill from their quiz answers and their instructors’ ratings on Patient Cases and Return Demonstrations, and each review quiz brings back the questions they got wrong, weakest skills first. A content-based recommender then points students to other quizzes on those skills. Laboratory instructors get a clear picture of each student’s skill strengths and areas needing improvement.",
+      "Two kinds of model work together. Random Forest and Logistic Regression models flag the students who may need intervention. Bayesian Knowledge Tracing estimates how well each student knows every skill from their quiz answers and their instructors’ ratings on Patient Cases and Return Demonstrations. Each review quiz brings back the questions a student got wrong, weakest skills first, and the Library suggests what to study for the skills that need practice. Instructors see each student’s strengths and gaps.",
   },
   {
     question: "Can a laboratory instructor create their own patient cases?",
     answer:
-      "Yes. An instructor can build custom patient cases from scratch using an intuitive editor, or use the AI-assisted patient case generator to write one in minutes. Patient cases can be tailored to specific learning objectives and nursing domains.",
+      "Yes. An instructor can build patient cases and return demonstrations from Taylor’s skill checklists, or use the AI-assisted generator to draft a case in minutes. Cases can be assigned to a whole section or to groups, with each group getting its own.",
   },
   {
     question: "What kind of analytics are available?",
     answer:
-      "Instructors and administrators have access to real-time dashboards showing skill scores per nursing chapter, top and low performing students, student progress, patient case completion rates, and detailed per-student reports. All data is exportable for accreditation review and curriculum planning.",
+      "Instructors, Deans and Program Chairs have dashboards showing skill scores per nursing chapter, top and low performing students, group and course averages, and completion of cases and quizzes. Filter by course, section or group, and download PDF reports for review and curriculum planning.",
   },
   {
     question: "Is iCARE++ suitable for all nursing courses?",
     answer:
-      "Absolutely. The platform supports medical-surgical, pediatrics, maternity, critical care, and community health nursing. Content is customizable to match your course's specific skills and curriculum.",
+      "Yes. Skills come from all 18 chapters of Taylor’s Clinical Nursing Skills checklists, and the Dean sets up the courses and curriculum, so each course draws on the skills it needs.",
   },
   {
     question: "How is student data protected?",
     answer:
-      "iCARE++ uses industry-standard encryption for data at rest and in transit, secure authentication via Supabase, and follows data privacy best practices including audit trails that record all access and changes.",
+      "Data is encrypted in transit and at rest, sessions are tied to the live account, and an activity log records changes. A student’s record reaches an AI only after the student says yes, and only to Claude; without a yes, the AI features stay off for that student.",
   },
 ];
 
@@ -293,14 +272,6 @@ function Mark({
       <Icon d={d} strokeWidth={2.5} className="h-3 w-3" />
     </span>
   );
-}
-
-function initials(name: string) {
-  return name
-    .replace(/^(Dr|Prof)\.\s+/, "")
-    .split(" ")
-    .map((n) => n[0])
-    .join("");
 }
 
 /** Keeps "iCARE++" whole: a line may otherwise break between its plus signs. */
@@ -578,7 +549,7 @@ export default function LandingPage() {
               <Reveal className="lg:col-span-7">
                 <h2 className="font-display text-3xl font-bold leading-[1.15] tracking-tight text-gray-900 sm:text-4xl lg:text-[2.9rem]">
                   A <span className="text-brand-600 dark:text-brand-700">platform</span> for
-                  practicing clinical skills, documenting simulated care, and{" "}
+                  practicing clinical skills, rating them on one standard, and{" "}
                   <span className="relative inline-block whitespace-nowrap">
                     building competency.
                     <svg
@@ -603,8 +574,7 @@ export default function LandingPage() {
               <Reveal className="lg:col-span-5 lg:pt-2" delay={120}>
                 <p className="leading-relaxed text-gray-500 sm:text-lg">
                   iCARE++ helps nursing students build clinical competence through adaptive
-                  learning, realistic patient simulation, and machine learning&ndash;driven
-                  assessment&ndash;while giving instructors real&ndash;time visibility into student
+                  quizzes, realistic patient cases, and skill tracking&ndash;while giving instructors real&ndash;time visibility into student
                   progress.
                 </p>
                 <ol className="mt-10 divide-y divide-hairline border-y border-hairline">
@@ -710,7 +680,7 @@ export default function LandingPage() {
                       Patient Cases
                     </h3>
                     <p className="mt-3 text-sm leading-relaxed text-gray-500">
-                      Branching patient cases where every skill is measured.
+                      Patient cases where every skill is rated against Taylor’s checklists.
                     </p>
                   </div>
                   <div
@@ -747,11 +717,11 @@ export default function LandingPage() {
                     Observation
                   </h3>
                   <p className="mt-3 text-sm leading-relaxed text-gray-500">
-                    The same response gets the same score, every time — no evaluator mood, no
-                    inconsistency.
+                    Instructors rate each step Excellent, Satisfactory or Needs Practice on the
+                    same checklist, so every student is judged the same way.
                   </p>
                   <div aria-hidden="true" className="mt-auto pt-7">
-                    {/* The six task ratings, Excellent down to Needs Practice. */}
+                    {/* The ratings, Excellent down to Needs Practice. */}
                     <div className="flex items-end gap-1">
                       {["h-10 bg-brand-600", "h-7 bg-brand-400", "h-4 bg-amber-300"].map((bar) => (
                         <span key={bar} className={`flex-1 rounded-md ${bar}`} />
@@ -775,7 +745,7 @@ export default function LandingPage() {
                     Feedbacks, Not Just Grades
                   </h3>
                   <p className="mt-3 text-sm leading-relaxed text-gray-500">
-                    Dashboards flag exactly which skills are weak — before clinical duty.
+                    Dashboards and review quizzes target exactly which skills are weak — before clinical duty.
                   </p>
                   <div aria-hidden="true" className="mt-auto space-y-3 pt-7">
                     {[
@@ -822,17 +792,16 @@ export default function LandingPage() {
                       See where your students actually stand
                     </h3>
                     <p className="mt-3 text-sm leading-relaxed text-white/70">
-                      Stop waiting for finals to find out who’s struggling. Onboard your first
-                      cohort and get visibility into every student’s clinical competency from day
-                      one.
+                      Stop waiting for finals to find out who’s struggling. Set up your
+                      program and see every student’s clinical competency as soon as work is graded.
                     </p>
                   </div>
                   <div className="relative flex flex-col justify-between gap-6 sm:col-span-2">
                     <ul className="space-y-3">
                       {[
-                        "Unlimited student accounts",
-                        "AI patient case generator for instructors",
-                        "Full competency analytics dashboard",
+                        "Courses, groups and wards in one system",
+                        "AI-assisted patient cases and quizzes",
+                        "Competency analytics and PDF reports",
                       ].map((item) => (
                         <li key={item} className="flex items-start gap-2.5 text-sm text-white/85">
                           <Mark className="bg-white/10 text-[#7DD3D8]" />
@@ -868,7 +837,7 @@ export default function LandingPage() {
               index="04"
               eyebrow="Product tour"
               title="Explore everything iCARE++ has to offer"
-              intro="Take a guided tour through the platform’s core capabilities — from patient cases to AI-powered recommendations."
+              intro="Take a guided tour through the platform’s core capabilities — from patient cases to the study Library."
             />
             <Reveal className="mt-14">
               <ProductTour />
@@ -998,69 +967,6 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ───────── Testimonials ───────── */}
-        <section id="testimonials" className="scroll-mt-24 py-24 sm:py-32">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <SectionHeader
-              index="07"
-              eyebrow="Testimonials"
-              title="Trusted by educators and students alike"
-              intro="Hear from the nursing education community about how iCARE++ is making a difference."
-            />
-
-            <div className="mt-14 grid gap-5 lg:grid-cols-12">
-              <Reveal className="lg:col-span-7">
-                <figure className="relative flex h-full flex-col overflow-hidden rounded-3xl border border-hairline bg-surface p-8 sm:p-12">
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 48 36"
-                    className="h-10 w-12 text-amber-400"
-                    fill="currentColor"
-                  >
-                    <path d="M0 36V22.2C0 9.9 6.3 2.5 18.9 0l1.8 4.6C14 6.3 10.7 10 10.4 15.6H19V36H0zm29 0V22.2C29 9.9 35.3 2.5 47.9 0l1.8 4.6C43 6.3 39.7 10 39.4 15.6H48V36H29z" />
-                  </svg>
-                  <blockquote className="mt-8 font-display text-2xl font-semibold leading-snug tracking-tight text-gray-900 sm:text-[1.9rem] sm:leading-[1.3]">
-                    {brand(testimonials[0].quote)}
-                  </blockquote>
-                  <figcaption className="mt-auto flex items-center gap-4 pt-10">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 font-semibold text-white">
-                      {initials(testimonials[0].name)}
-                    </span>
-                    <span>
-                      <span className="block font-semibold text-gray-900">
-                        {testimonials[0].name}
-                      </span>
-                      <span className="block text-sm text-gray-500">{testimonials[0].role}</span>
-                    </span>
-                  </figcaption>
-                </figure>
-              </Reveal>
-              <div className="grid gap-5 lg:col-span-5">
-                {testimonials.slice(1).map((t, i) => (
-                  <Reveal key={t.name} delay={120 + i * 120}>
-                    <figure className="flex h-full flex-col rounded-3xl border border-hairline bg-surface p-7 sm:p-8">
-                      <blockquote className="leading-relaxed text-gray-600">
-                        &ldquo;{brand(t.quote)}&rdquo;
-                      </blockquote>
-                      <figcaption className="mt-auto flex items-center gap-3 pt-6">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600/10 text-sm font-semibold text-brand-700">
-                          {initials(t.name)}
-                        </span>
-                        <span>
-                          <span className="block text-sm font-semibold text-gray-900">
-                            {t.name}
-                          </span>
-                          <span className="block text-xs text-gray-500">{t.role}</span>
-                        </span>
-                      </figcaption>
-                    </figure>
-                  </Reveal>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* ───────── FAQ ───────── */}
         <section
           id="faq"
@@ -1069,7 +975,7 @@ export default function LandingPage() {
           <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-16">
             <Reveal className="lg:col-span-4">
               <div className="lg:sticky lg:top-28">
-                <Eyebrow index="08">FAQ</Eyebrow>
+                <Eyebrow index="07">FAQ</Eyebrow>
                 <h2 className="mt-5 font-display text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
                   Common questions about <span className="whitespace-nowrap">iCARE++</span>
                 </h2>
@@ -1126,7 +1032,7 @@ export default function LandingPage() {
           <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
             <div className="grid gap-14 lg:grid-cols-12 lg:gap-16">
               <Reveal className="lg:col-span-6">
-                <Eyebrow index="09" tone="dark">
+                <Eyebrow index="08" tone="dark">
                   Our story
                 </Eyebrow>
                 <h2 className="mt-5 font-display text-3xl font-bold tracking-tight sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
@@ -1172,7 +1078,7 @@ export default function LandingPage() {
                     Ready to sharpen clinical judgment?
                   </h3>
                   <p className="mt-2 text-white/65">
-                    Instructors and administrators can create an account today. Students sign in
+                    Contact the team to set up instructor and Dean accounts. Students sign in
                     with the account from their program.
                   </p>
                 </div>
