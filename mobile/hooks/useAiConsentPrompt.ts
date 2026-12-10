@@ -4,10 +4,11 @@ import { useAuth } from '@/hooks/useAuth';
 import { fetchAiConsent } from '@/lib/api';
 
 /**
- * Asks a student who hasn't answered yet whether to allow AI features, once
- * they're signed in and past any forced password change. Offline, or on a
- * server without the question, it waits for the next launch; nothing goes to
- * the AI until they say yes.
+ * AI features are required to use iCARE++: a student who has not said yes
+ * (not asked yet, or an earlier no) is taken to the question once they're
+ * signed in and past any forced password change, and can only allow or sign
+ * out. Offline, or on a server without the question, it waits for the next
+ * launch; nothing goes to the AI until they say yes.
  */
 export function useAiConsentPrompt() {
   const { user } = useAuth();
@@ -19,7 +20,7 @@ export function useAiConsentPrompt() {
     let live = true;
     fetchAiConsent()
       .then(({ consent, available }) => {
-        if (live && available && consent === null) router.push('/ai-consent');
+        if (live && available && consent !== true) router.push('/ai-consent');
       })
       .catch(() => {});
     return () => {

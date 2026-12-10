@@ -1250,7 +1250,7 @@ export default function AssessmentQuestionsClient({
           {form.question_type !== "essay" && (
             <div className="space-y-1.5">
               <label className={`block text-xs font-semibold ${isEditing ? "text-gray-700" : "text-gray-400"}`} htmlFor={`explain-${q.id}`}>
-                Explanation <span className="font-normal text-gray-500">(students read this when they review their answers)</span>
+                Explanation
               </label>
               <textarea
                 id={`explain-${q.id}`}
@@ -1273,7 +1273,7 @@ export default function AssessmentQuestionsClient({
                 the quiz&apos;s Results page; until then it counts as 0.
               </p>
               <label className={`block text-xs font-semibold ${isEditing ? "text-gray-700" : "text-gray-400"}`} htmlFor={`notes-${q.id}`}>
-                Grading notes <span className="font-normal text-gray-500">(the model answer; students never see this)</span>
+                Grading notes
               </label>
               <textarea
                 id={`notes-${q.id}`}

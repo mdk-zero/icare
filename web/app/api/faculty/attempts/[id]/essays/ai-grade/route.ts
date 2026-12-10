@@ -5,7 +5,7 @@ import { canSeeStudent } from '@/app/lib/admin-scope';
 import { quizInDeanScope } from '@/app/lib/assessment-access';
 import { hasAiConsent } from '@/app/lib/ai-consent';
 import { gradeEssayWithAI } from '@/app/lib/essay-ai';
-import { isMissingEssayTable } from '@/app/lib/essay-grading';
+import { isMissingEssayTable, regradeAttempt } from '@/app/lib/essay-grading';
 
 // Reading several essays can take a while.
 export const maxDuration = 60;
@@ -15,13 +15,14 @@ interface RouteParams {
 }
 
 /**
- * POST: the AI's recommended points and feedback for the essays on this
- * attempt that have no grade yet, for the instructor to check. Nothing is
- * saved: the instructor's own Save is what grades the essay.
+ * POST: the AI scores the essays on this attempt that it has not scored yet
+ * (it was unreachable when the student handed the quiz in) and saves its
+ * grades, for the instructor to review. A grade that is already there, the
+ * AI's or an instructor's, is never replaced. The attempt is scored again.
  *
- * An essay is left ungraded when the student has not allowed AI or the AI was
- * down when they handed it in. The same rule holds here: without the student's
- * consent their answer is not sent to the AI, and `reason` says so.
+ * Students must allow AI to use the app, so an essay always has consent behind
+ * it. The check stays anyway: a student's answer is never sent to the AI
+ * without their yes, and `reason` says so if there is none.
  */
 export async function POST(_request: NextRequest, { params }: RouteParams) {
   const session = await readSession();
@@ -47,19 +48,19 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     const { data: essays, error } = await supabase
       .from('essay_answers')
-      .select('question_id, answer_text, max_points, points_awarded')
+      .select('question_id, answer_text, max_points')
       .eq('attempt_id', attemptId)
       .is('points_awarded', null);
     if (error) {
-      if (isMissingEssayTable(error)) return NextResponse.json({ suggestions: [], reason: 'unavailable' });
+      if (isMissingEssayTable(error)) return NextResponse.json({ graded: 0, reason: 'unavailable' });
       throw error;
     }
     // A blank essay is already graded 0, so what is left has something to read.
     const written = (essays ?? []).filter((e) => (e.answer_text as string).trim().length > 0);
-    if (written.length === 0) return NextResponse.json({ suggestions: [] });
+    if (written.length === 0) return NextResponse.json({ graded: 0 });
 
     if (!(await hasAiConsent(supabase, attempt.student_id as string))) {
-      return NextResponse.json({ suggestions: [], reason: 'no_consent' });
+      return NextResponse.json({ graded: 0, reason: 'no_consent' });
     }
 
     const { data: questions } = await supabase
@@ -81,18 +82,36 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
         });
       }),
     );
-    const suggestions = results.flatMap((r, i) =>
-      r.status === 'fulfilled'
-        ? [{ question_id: written[i].question_id as string, points: r.value.points, feedback: r.value.feedback }]
-        : [],
-    );
-    if (suggestions.length === 0) {
-      console.error('AI essay recommendation failed for attempt', attemptId);
-      return NextResponse.json({ suggestions: [], reason: 'unavailable' });
+
+    const gradedAt = new Date().toISOString();
+    let graded = 0;
+    for (const [i, result] of results.entries()) {
+      if (result.status === 'rejected') {
+        console.error('AI essay grading failed for attempt', attemptId, result.reason);
+        continue;
+      }
+      // Only an ungraded essay: a grade that arrived meanwhile stays.
+      const { data: saved, error: saveError } = await supabase
+        .from('essay_answers')
+        .update({
+          points_awarded: result.value.points,
+          feedback: result.value.feedback || null,
+          graded_by: null,
+          graded_at: gradedAt,
+        })
+        .eq('attempt_id', attemptId)
+        .eq('question_id', written[i].question_id as string)
+        .is('points_awarded', null)
+        .select('id');
+      if (saveError) console.error('Failed to save the AI essay grade', attemptId, saveError);
+      else if (saved && saved.length > 0) graded += 1;
     }
-    return NextResponse.json({ suggestions });
+    if (graded === 0) return NextResponse.json({ graded: 0, reason: 'unavailable' });
+
+    const regraded = await regradeAttempt(supabase, attemptId);
+    return NextResponse.json({ graded, score: regraded?.score ?? null, awaiting_grading: regraded?.awaiting ?? false });
   } catch (err) {
-    console.error('Recommend essay grades failed', err);
-    return NextResponse.json({ error: 'Unable to get a recommendation' }, { status: 500 });
+    console.error('AI essay grading failed', err);
+    return NextResponse.json({ error: 'Unable to score the essays' }, { status: 500 });
   }
 }

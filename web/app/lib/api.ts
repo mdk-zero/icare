@@ -2537,32 +2537,22 @@ export async function fetchStudentQuizAnswers(
   }
 }
 
-export interface EssaySuggestion {
-  question_id: string;
-  points: number;
-  feedback: string;
-}
-
 /**
- * The AI's recommended points and feedback for an attempt's ungraded essays.
- * Nothing is saved. `reason` says why there are none: the student has not
- * allowed AI (no_consent) or the AI could not be reached (unavailable).
+ * Has the AI score an attempt's essays it has not scored yet and saves its
+ * grades, for the instructor to review. `reason` says why none were scored:
+ * the student has not allowed AI (no_consent) or the AI could not be reached.
  */
-export async function suggestEssayGrades(
+export async function aiGradeEssays(
   attemptId: string,
-): Promise<{ suggestions: EssaySuggestion[]; reason?: "no_consent" | "unavailable"; error?: string }> {
+): Promise<{ graded: number; reason?: "no_consent" | "unavailable"; error?: string }> {
   try {
-    const res = await apiFetch(`/api/faculty/attempts/${attemptId}/essays/suggest`, { method: "POST", credentials: "include" });
-    const json = (await res.json().catch(() => ({}))) as {
-      suggestions?: EssaySuggestion[];
-      reason?: "no_consent" | "unavailable";
-      error?: string;
-    };
-    if (!res.ok) return { suggestions: [], error: json.error ?? "Unable to get a recommendation" };
-    return { suggestions: json.suggestions ?? [], reason: json.reason };
+    const res = await apiFetch(`/api/faculty/attempts/${attemptId}/essays/ai-grade`, { method: "POST", credentials: "include" });
+    const json = (await res.json().catch(() => ({}))) as { graded?: number; reason?: "no_consent" | "unavailable"; error?: string };
+    if (!res.ok) return { graded: 0, error: json.error ?? "Unable to score the essays" };
+    return { graded: json.graded ?? 0, reason: json.reason };
   } catch (err) {
-    console.error("suggestEssayGrades() failed", err);
-    return { suggestions: [], error: "Unable to get a recommendation" };
+    console.error("aiGradeEssays() failed", err);
+    return { graded: 0, error: "Unable to score the essays" };
   }
 }
 

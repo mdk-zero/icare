@@ -12,7 +12,6 @@ import {
   faSearch,
   faDownload,
   faChartSimple,
-  faFeatherPointed,
 } from "@fortawesome/free-solid-svg-icons";
 import PageHeader from "../../../../components/PageHeader";
 import StatTile from "../../../../components/StatTile";
@@ -48,8 +47,6 @@ interface StudentResult {
   latest_time_taken_seconds: number | null;
   /** The latest submission came in after the time limit (still graded). */
   latest_late: boolean;
-  /** Tries with an essay still to grade (097); absent before it. */
-  to_grade?: number;
 }
 
 /** Stable empty fallback, so the filter memos are not invalidated every render. */
@@ -61,8 +58,6 @@ interface Summary {
   in_progress: number;
   not_started: number;
   average_score: number | null;
-  /** Tries with an essay still to grade, over every student shown. */
-  to_grade?: number;
 }
 
 /** One group's averages over its members' individual grades. */
@@ -315,31 +310,6 @@ export default function AssessmentResultsClient({ assessmentId }: { assessmentId
             />
           </div>
 
-          {summary?.to_grade ? (
-            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <FontAwesomeIcon icon={faFeatherPointed} className="h-4 w-4 text-amber-600" />
-              <span className="min-w-0 flex-1">
-                <strong className="font-semibold">
-                  {summary.to_grade} {summary.to_grade === 1 ? "try has" : "tries have"} an essay to grade.
-                </strong>{" "}
-                Essays are graded by AI when the student handed them in, so these are ones the AI could not grade (the
-                student has not allowed AI, or it was unavailable). Until you grade it, the essay counts as 0 in the
-                student&apos;s grade.
-              </span>
-              {(() => {
-                const next = results.find((r) => r.to_grade);
-                return next ? (
-                  <button
-                    type="button"
-                    onClick={() => setGrading({ id: next.student_id, name: next.name })}
-                    className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-700"
-                  >
-                    Grade next
-                  </button>
-                ) : null;
-              })()}
-            </div>
-          ) : null}
 
           {groups.length > 0 && (
             <div className="mb-4 overflow-hidden rounded-xl border border-hairline bg-surface shadow-tile">
@@ -521,25 +491,15 @@ export default function AssessmentResultsClient({ assessmentId }: { assessmentId
                               {formatScore(r.grade)}
                             </span>
                           )}
-                          {r.to_grade ? (
-                            <button
-                              type="button"
-                              onClick={() => setGrading({ id: r.student_id, name: r.name })}
-                              className="mt-1 flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200 transition-colors hover:bg-amber-100"
-                              title="The grade counts the essay as 0 until you grade it"
-                            >
-                              <FontAwesomeIcon icon={faFeatherPointed} className="h-3 w-3" />
-                              Grade essay{r.to_grade === 1 ? "" : "s"}
-                            </button>
-                          ) : r.submitted_count > 0 && hasEssays ? (
+                          {r.submitted_count > 0 && hasEssays && (
                             <button
                               type="button"
                               onClick={() => setGrading({ id: r.student_id, name: r.name })}
                               className="mt-1 block text-xs font-medium text-brand-600 hover:text-brand-700"
                             >
-                              Essays
+                              Review essays
                             </button>
-                          ) : null}
+                          )}
                           {r.submitted_count > 0 && (
                             <button
                               type="button"

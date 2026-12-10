@@ -8,6 +8,7 @@ import {
   SelectionError,
 } from '@/app/lib/assessment-selection';
 import { quizInDeanScope } from '@/app/lib/assessment-access';
+import { AI_CONSENT_REQUIRED, aiConsentBlocks } from '@/app/lib/ai-consent';
 import {
   PRACTICE_STATUS,
   isPracticeRun,
@@ -54,6 +55,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   try {
     const supabase = getSupabaseAdmin();
+
+    // Essays are scored by the AI, so a student who has not allowed it cannot start a quiz.
+    if (await aiConsentBlocks(supabase, session.uid)) {
+      return NextResponse.json({ error: AI_CONSENT_REQUIRED, code: 'ai_consent_required' }, { status: 403 });
+    }
 
     const { data: assessment } = await supabase
       .from('assessments')

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFeatherPointed, faXmark } from "@fortawesome/free-solid-svg-icons";
-import { fetchQuizEssays, gradeEssays, suggestEssayGrades, type EssayAttempt } from "../../../../lib/api";
+import { fetchQuizEssays, gradeEssays, aiGradeEssays, type EssayAttempt } from "../../../../lib/api";
 import { EcgLoader } from "../../../../components/EcgLoader";
 import { toast } from "../../../../components/Toast";
 
@@ -17,13 +17,12 @@ function formatDate(value: string | null) {
 }
 
 /**
- * A student's essays (097) on one quiz, newest try first. Claude grades each
- * essay when the student hands it in; this is where the instructor reads the
- * answer and the AI's points and feedback, and changes them. An essay the AI
- * could not grade gets the AI's recommended points and feedback filled in for
- * the instructor to check (when the student has allowed AI), as a suggestion
- * only: nothing counts until the instructor saves. A grade the instructor
- * saves replaces the AI's; each Save scores that try again.
+ * A student's essays (097) on one quiz, newest try first. Claude scores each
+ * essay when the student hands it in (students must allow AI to use the app);
+ * this is where the instructor reads the answer and the AI's points and
+ * feedback, and changes them. An essay the AI could not reach at that moment
+ * is scored when this opens. A grade the instructor saves replaces the AI's;
+ * each Save scores that try again.
  */
 export default function EssayGradingModal({
   assessmentId,
@@ -41,79 +40,55 @@ export default function EssayGradingModal({
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({});
   const [saving, setSaving] = useState<string | null>(null);
-  // Essays whose points and feedback are the AI's recommendation, not yet a grade.
-  const [suggested, setSuggested] = useState<Set<string>>(new Set());
-  // Attempts waiting on a recommendation, and why one did not come.
-  const [recommending, setRecommending] = useState<Set<string>>(new Set());
+  // Attempts the AI is scoring now, and why one could not be scored.
+  const [scoring, setScoring] = useState<Set<string>>(new Set());
   const [notices, setNotices] = useState<Record<string, "no_consent" | "unavailable" | "error">>({});
-
-  /** Asks the AI to recommend a grade for each attempt's ungraded essays and fills them in. */
-  const recommend = useCallback(async (list: EssayAttempt[]) => {
-    const pending = list.filter((a) => a.essays.some((e) => e.points_awarded === null && e.answer_text.trim()));
-    if (pending.length === 0) return;
-    setRecommending(new Set(pending.map((a) => a.attempt_id)));
-    await Promise.all(
-      pending.map(async (a) => {
-        const result = await suggestEssayGrades(a.attempt_id);
-        if (result.error) setNotices((prev) => ({ ...prev, [a.attempt_id]: "error" }));
-        else if (result.reason) setNotices((prev) => ({ ...prev, [a.attempt_id]: result.reason! }));
-        if (result.suggestions.length > 0) {
-          setDraft((prev) => {
-            const next = { ...prev };
-            for (const sg of result.suggestions) {
-              const key = draftKey(a.attempt_id, sg.question_id);
-              // Never over something the instructor has already typed.
-              if (next[key]?.points.trim()) continue;
-              next[key] = { points: String(sg.points), feedback: next[key]?.feedback.trim() ? next[key].feedback : sg.feedback };
-            }
-            return next;
-          });
-          setSuggested((prev) => new Set([...prev, ...result.suggestions.map((sg) => draftKey(a.attempt_id, sg.question_id))]));
-        }
-        setRecommending((prev) => {
-          const next = new Set(prev);
-          next.delete(a.attempt_id);
-          return next;
-        });
-      }),
-    );
-  }, []);
 
   const apply = useCallback((result: Awaited<ReturnType<typeof fetchQuizEssays>>) => {
     setAttempts(result.attempts);
     setError(result.attempts.length === 0 ? (result.error ?? null) : null);
-    setDraft((prev) => {
-      const next: Draft = {};
-      for (const a of result.attempts) {
-        for (const e of a.essays) {
-          const key = draftKey(a.attempt_id, e.question_id);
-          // An essay still ungraded keeps what is in its boxes (the AI's recommendation, or the instructor's typing).
-          next[key] =
-            e.points_awarded === null && prev[key]
-              ? prev[key]
-              : { points: e.points_awarded === null ? "" : String(e.points_awarded), feedback: e.feedback ?? "" };
-        }
+    const next: Draft = {};
+    for (const a of result.attempts) {
+      for (const e of a.essays) {
+        next[draftKey(a.attempt_id, e.question_id)] = {
+          points: e.points_awarded === null ? "" : String(e.points_awarded),
+          feedback: e.feedback ?? "",
+        };
       }
-      return next;
-    });
-    // Once graded, an essay is no longer a recommendation.
-    setSuggested((prev) => {
-      const open = new Set(result.attempts.flatMap((a) => a.essays.filter((e) => e.points_awarded === null).map((e) => draftKey(a.attempt_id, e.question_id))));
-      return new Set([...prev].filter((k) => open.has(k)));
-    });
+    }
+    setDraft(next);
   }, []);
 
   useEffect(() => {
     let live = true;
-    void fetchQuizEssays(assessmentId, student.id).then((result) => {
+    void (async () => {
+      const first = await fetchQuizEssays(assessmentId, student.id);
       if (!live) return;
-      apply(result);
-      void recommend(result.attempts);
-    });
+      apply(first);
+      // An essay with no AI score yet (the AI was unreachable at hand-in) is scored now.
+      const pending = first.attempts.filter((a) => a.essays.some((e) => e.points_awarded === null && e.answer_text.trim()));
+      if (pending.length === 0) return;
+      setScoring(new Set(pending.map((a) => a.attempt_id)));
+      let scored = 0;
+      await Promise.all(
+        pending.map(async (a) => {
+          const result = await aiGradeEssays(a.attempt_id);
+          if (result.error) setNotices((prev) => ({ ...prev, [a.attempt_id]: "error" }));
+          else if (result.reason) setNotices((prev) => ({ ...prev, [a.attempt_id]: result.reason! }));
+          scored += result.graded;
+        }),
+      );
+      if (!live) return;
+      setScoring(new Set());
+      if (scored > 0) {
+        apply(await fetchQuizEssays(assessmentId, student.id));
+        onGraded();
+      }
+    })();
     return () => {
       live = false;
     };
-  }, [assessmentId, student.id, apply, recommend]);
+  }, [assessmentId, student.id, apply, onGraded]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -203,22 +178,22 @@ export default function EssayGradingModal({
                 </p>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    attempt.awaiting_grading ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"
+                    attempt.awaiting_grading ? "bg-gray-100 text-gray-600" : "bg-emerald-50 text-emerald-700"
                   }`}
                 >
-                  {attempt.awaiting_grading ? "To grade" : `Graded · ${Math.round(attempt.score ?? 0)}%`}
+                  {attempt.awaiting_grading ? (scoring.has(attempt.attempt_id) ? "Scoring…" : "Not scored") : `Scored · ${Math.round(attempt.score ?? 0)}%`}
                 </span>
               </header>
-              {recommending.has(attempt.attempt_id) && (
+              {scoring.has(attempt.attempt_id) && (
                 <p className="flex items-center gap-2 border-b border-hairline bg-brand-600/5 px-4 py-2 text-xs text-brand-700">
-                  <EcgLoader size="xs" /> Getting the AI&apos;s recommended score…
+                  <EcgLoader size="xs" /> The AI is scoring this essay…
                 </p>
               )}
               {notices[attempt.attempt_id] && (
                 <p className="border-b border-hairline bg-amber-50 px-4 py-2 text-xs text-amber-800">
                   {notices[attempt.attempt_id] === "no_consent"
-                    ? `${student.name} has not allowed AI to read their work, so there is no recommended score. Grade it yourself.`
-                    : "The AI could not be reached for a recommended score. Grade it yourself."}
+                    ? `${student.name} has not allowed AI, so this essay could not be scored.`
+                    : "The AI could not be reached to score this essay. Open this again in a moment, or enter the points yourself."}
                 </p>
               )}
               <div className="divide-y divide-hairline">
@@ -243,7 +218,7 @@ export default function EssayGradingModal({
                       {essay.guidance && (
                         <details className="rounded-lg border border-hairline bg-subtle px-3 py-2 text-sm">
                           <summary className="cursor-pointer text-xs font-semibold text-gray-700">
-                            Grading notes <span className="font-normal text-gray-500">(what the AI scored against; students never see them)</span>
+                            Grading notes
                           </summary>
                           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{essay.guidance}</p>
                         </details>
@@ -269,14 +244,6 @@ export default function EssayGradingModal({
                             className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-sm tabular-nums text-gray-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
                           />
                           <span className="tabular-nums text-gray-500">/ {essay.max_points}</span>
-                          {suggested.has(key) && (
-                            <span
-                              title="The AI read this essay against the grading notes. Change it if you disagree, then save to grade it."
-                              className="rounded-full bg-brand-600/10 px-2.5 py-0.5 text-xs font-semibold text-brand-700"
-                            >
-                              AI recommended · check it, then save
-                            </span>
-                          )}
                         </label>
                         <textarea
                           value={entry.feedback}

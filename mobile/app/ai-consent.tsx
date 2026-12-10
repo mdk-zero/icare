@@ -1,36 +1,46 @@
-import React, { useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Alert, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { PrimaryButton } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
+import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
 import { saveAiConsent } from '@/lib/api';
 import { openPrivacy } from '@/lib/legal';
 
 /**
- * Asked once, after a student first signs in: may their record go to the AI
- * provider? Says what is sent, who gets it and what changes without it, as
- * App Store Review Guideline 5.1.2(i) asks. Leaving without answering counts
- * as no answer: nothing is sent, and the question comes back next launch.
+ * AI features are required to use iCARE++: the question comes back at every
+ * launch until a student allows it, and the only other way out is to sign out.
+ * Says what is sent, who gets it and why it is needed, as App Store Review
+ * Guideline 5.1.2(i) asks.
  */
 export default function AiConsentScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { Palette, Accent, Type } = useTheme();
   const styles = useMemo(() => createStyles(Palette), [Palette]);
-  const [saving, setSaving] = useState<boolean | null>(null);
+  const { logout } = useAuth();
+  const [saving, setSaving] = useState(false);
 
-  const answer = async (consent: boolean) => {
-    setSaving(consent);
+  // No way round it: the Android back button does nothing here.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+      return () => sub.remove();
+    }, []),
+  );
+
+  const allow = async () => {
+    setSaving(true);
     try {
-      await saveAiConsent(consent);
+      await saveAiConsent(true);
       if (router.canGoBack()) router.back();
       else router.replace('/(tabs)');
     } catch (err) {
       Alert.alert('Not saved', err instanceof Error ? err.message : 'Check your connection and try again.');
-      setSaving(null);
+      setSaving(false);
     }
   };
 
@@ -50,8 +60,8 @@ export default function AiConsentScreen() {
     {
       icon: 'shield-checkmark-outline' as const,
       accent: Accent.slate,
-      title: "If you don't allow it",
-      text: "Your grades and coursework stay the same. You won't get AI study tips, feedback comes straight from your grades, and your clinical instructor can't ask for an AI summary of your work.",
+      title: 'Why it is needed',
+      text: 'The AI scores essay answers, writes your study tips and feedback, and summarizes your progress for your clinical instructor. iCARE++ cannot be used without it.',
     },
   ];
 
@@ -65,11 +75,11 @@ export default function AiConsentScreen() {
           <Ionicons name="sparkles" size={24} color={Accent.blue.fg} />
         </View>
         <Text style={Type.screenTitle} accessibilityRole="header">
-          Allow AI features?
+          AI features are required
         </Text>
         <Text style={styles.lede}>
-          iCARE++ can use AI to write your study tips, give feedback on your graded work and summarize your progress for
-          your clinical instructor.
+          iCARE++ uses AI to score your essays, write your study tips, give feedback on your graded work and summarize
+          your progress for your clinical instructor. Allow it to continue.
         </Text>
 
         {facts.map((fact) => (
@@ -85,7 +95,7 @@ export default function AiConsentScreen() {
         ))}
 
         <Text style={styles.note}>
-          You can change this anytime in Profile, under Settings. Read more in the{' '}
+          Read more in the{' '}
           <Text style={styles.link} onPress={openPrivacy} accessibilityRole="link">
             Privacy Policy
           </Text>
@@ -94,19 +104,8 @@ export default function AiConsentScreen() {
       </ScrollView>
 
       <View style={[styles.actions, { paddingBottom: insets.bottom + Spacing.lg }]}>
-        <PrimaryButton
-          title="Allow"
-          onPress={() => void answer(true)}
-          loading={saving === true}
-          disabled={saving !== null}
-        />
-        <PrimaryButton
-          title="Don't allow"
-          variant="outline"
-          onPress={() => void answer(false)}
-          loading={saving === false}
-          disabled={saving !== null}
-        />
+        <PrimaryButton title="Allow" onPress={() => void allow()} loading={saving} disabled={saving} />
+        <PrimaryButton title="Sign out" variant="outline" onPress={() => void logout()} disabled={saving} />
       </View>
     </View>
   );

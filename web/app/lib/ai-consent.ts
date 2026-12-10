@@ -61,3 +61,15 @@ export async function saveAiConsent(
   }
   return 'saved';
 }
+
+/**
+ * Students must allow AI features to use iCARE++, so a student who has not
+ * said yes is turned away from the work itself. Where the question cannot be
+ * read (migration 092 not applied) nobody is blocked: no answer is not a no.
+ */
+export const AI_CONSENT_REQUIRED = 'Allow AI features to use iCARE++. You can do this when the app asks, or in Profile.';
+
+export async function aiConsentBlocks(supabase: SupabaseClient, studentId: string): Promise<boolean> {
+  const { consent, available } = await readAiConsent(supabase, studentId);
+  return available && consent !== true;
+}

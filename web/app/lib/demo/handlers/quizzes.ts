@@ -61,9 +61,6 @@ function essaysOf(ctx: Ctx, quizId: string) {
   return questionsOf(ctx, quizId).filter((q) => q.question_type === "essay");
 }
 
-/** About one try in six is one the AI could not grade (the student kept AI off, or it was down): it waits for the instructor. */
-const aiCouldNotGrade = (attemptId: string) => [...attemptId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 6 === 0;
-
 function essayAttempt(
   ctx: Ctx,
   quizId: string,
@@ -76,10 +73,7 @@ function essayAttempt(
     const max = q.points || 10;
     const k = (index + i) % DEMO_AI_SHARES.length;
     const grade =
-      given ??
-      (aiCouldNotGrade(attempt.id)
-        ? { points: null, feedback: null, graded_at: null }
-        : { points: Math.round(max * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k], graded_at: new Date().toISOString() });
+      given ?? { points: Math.round(max * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k], graded_at: new Date().toISOString() };
     return {
       question_id: q.id,
       question: q.content,
@@ -90,7 +84,7 @@ function essayAttempt(
       points_awarded: grade.points,
       feedback: grade.feedback,
       graded_at: grade.graded_at,
-      ai_graded: given === null && grade.points !== null,
+      ai_graded: given === null,
     };
   });
   const awaiting = rows.some((r) => r.points_awarded === null);
@@ -759,20 +753,12 @@ route("GET", "/api/faculty/assessments/:id/answers", (ctx) => {
   };
 });
 
-/** The AI's recommendation for essays it has not graded: the same grade it gives the ones it does. */
-route("POST", "/api/faculty/attempts/:id/essays/suggest", async (ctx) => {
+/** In the demo the AI has already scored every essay, so there is never one left to score. */
+route("POST", "/api/faculty/attempts/:id/essays/ai-grade", (ctx) => {
   if (!staffOnly(ctx)) return forbidden();
-  const { db } = ctx;
-  const attempt = db.attempts.find((a) => a.id === ctx.params.id);
+  const attempt = ctx.db.attempts.find((a) => a.id === ctx.params.id);
   if (!attempt || !scopedIds(ctx).has(attempt.student_id)) return notFound("Attempt not found");
-  await sleep(900);
-  const rows = essayAttempt(ctx, attempt.assessment_id, attempt, 0).rows.filter((r) => r.points_awarded === null);
-  return {
-    suggestions: rows.map((r, i) => {
-      const k = i % DEMO_AI_SHARES.length;
-      return { question_id: r.question_id, points: Math.round(r.max_points * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k] };
-    }),
-  };
+  return { graded: 0 };
 });
 
 route("POST", "/api/faculty/attempts/:id/essays", (ctx) => {
