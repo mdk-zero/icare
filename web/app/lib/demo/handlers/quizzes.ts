@@ -483,6 +483,23 @@ route("POST", "/api/faculty/assessments/:id/questions/generate", async (ctx) => 
   await sleep(1400);
   const count = Math.max(1, Math.min(20, Number(body?.count) || 5));
   const skill = typeof body?.skill_id === "string" && SKILL_QUESTIONS[body.skill_id] ? body.skill_id : null;
+  if (body?.question_type === "essay") {
+    // Essay scenarios, built on the same skill banks: each takes a question's
+    // checklist step as the thing the student must reason through in writing.
+    const source = skill ? SKILL_QUESTIONS[skill].map((q) => ({ ...q, skill })) : Object.entries(SKILL_QUESTIONS).flatMap(([id, qs]) => qs.slice(0, 1).map((q) => ({ ...q, skill: id })));
+    return {
+      questions: source.slice(0, count).map((q, i) => ({
+        content: `${["A patient on your unit needs this care.", "You are caring for a patient who is anxious about a procedure.", "A colleague asks you to double-check your work on a patient."][i % 3]} ${q.content} Describe what you would do, in order, and explain why each step matters.`,
+        options: [],
+        correct_index: 0,
+        question_type: "essay",
+        points: 10,
+        explanation: `${q.explanation}\nA full answer: names the steps in a safe order, gives the rationale for each, and says what to document or report.`,
+        competency_ids: [],
+        criteria_id: null,
+      })),
+    };
+  }
   const pool = skill ? SKILL_QUESTIONS[skill] : Object.values(SKILL_QUESTIONS).flat();
   return {
     questions: pool.slice(0, count).map((q) => ({
