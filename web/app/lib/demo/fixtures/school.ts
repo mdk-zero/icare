@@ -616,9 +616,11 @@ export function seedSchool(users: DemoUser[], teams: DemoTeam[]) {
       offering_id: plan.offering,
     });
     const weights = evenWeights(plan.skills.length);
+    let essayCriterionId: string | null = null;
     plan.skills.forEach((skill, ci) => {
       criterionN += 1;
       const criterionId = demoId(KIND.criteria, criterionN);
+      if (ci === 0) essayCriterionId = criterionId;
       criteria.push({
         id: criterionId,
         assessment_id: id,
@@ -645,6 +647,26 @@ export function seedSchool(users: DemoUser[], teams: DemoTeam[]) {
           competency_ids: AREA_BY_CHAPTER[skill.split("-")[0]] ? [AREA_BY_CHAPTER[skill.split("-")[0]]] : [],
         });
       }
+    });
+
+    // One essay per quiz, written on the quiz's first skill, so the essay
+    // grader has something to show: the AI grades it when a student hands it
+    // in, and the grading notes are what it scores against.
+    const first = plan.skills[0];
+    const title = SKILL_TITLE.get(first) ?? "this skill";
+    questionN += 1;
+    questions.push({
+      id: demoId(KIND.question, questionN),
+      assessment_id: id,
+      position: questions.filter((x) => x.assessment_id === id).length + 1,
+      content: `A patient on your unit needs “${title}” (Skill ${first}). Describe how you would prepare, carry out the care safely and document it, explaining why each step matters.`,
+      options: [],
+      correct_index: 0,
+      question_type: "essay",
+      points: 10,
+      explanation: `Skill ${first}: grading notes\n- Confirms the patient's identity and explains what will happen\n- Performs hand hygiene and prepares the equipment\n- Carries out the steps in a safe order and gives the reason for each\n- Watches the patient's response and reports anything abnormal\n- Documents what was done and found`,
+      criteria_id: essayCriterionId,
+      competency_ids: AREA_BY_CHAPTER[first.split("-")[0]] ? [AREA_BY_CHAPTER[first.split("-")[0]]] : [],
     });
   });
 

@@ -345,7 +345,9 @@ export default function AssessmentQuestionsClient({
         });
         setBlockers(json.blockers ?? []);
         const loaded = json.assessment.questions ?? [];
-        setQuestions(loaded);
+        // A reload keeps the unsaved drafts on screen (AI drafts, questions just
+        // added): the server does not have them, so replacing the list would drop them.
+        setQuestions((prev) => [...loaded, ...prev.filter((q) => q.id.startsWith("new_"))]);
         const builders: Record<string, QuestionFormData> = {};
         for (const q of loaded) {
           builders[q.id] = {
@@ -367,7 +369,10 @@ export default function AssessmentQuestionsClient({
             skill_id: q.skill_id ?? null,
           };
         }
-        setQuestionBuilders(builders);
+        setQuestionBuilders((prev) => {
+          const drafts = Object.fromEntries(Object.entries(prev).filter(([id]) => id.startsWith("new_")));
+          return { ...builders, ...drafts };
+        });
       }
 
       if (criteriaRes.ok) {

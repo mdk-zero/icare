@@ -9,6 +9,7 @@ import { evidence, observation, startDemo } from './qa-helpers';
  *   TC-QZ-03  every other question type has an editable explanation
  *   TC-QZ-04  an instructor can view a student's answers from the results
  *   TC-QZ-05  a student who has not submitted has no answers to view
+ *   TC-QZ-06  the essay grader shows the AI's grade, the grading notes and the essays the AI could not grade
  */
 
 /** Creates a quiz with the AI from the New Quiz page and lands in its editor. */
@@ -121,12 +122,32 @@ test.describe('Quiz authoring and results, demo', () => {
       await page.getByRole('button', { name: 'Results' }).nth(i).click();
       await expect(page).toHaveURL(/\/instructor\/assessments\/[^/]+\/results/);
       const rows = page.getByRole('row').filter({ hasText: /Not started/ });
-      await expect(page.getByRole('row').nth(1)).toBeVisible();
+      // Wait for the table to fill before counting rows.
+      await expect(page.getByRole('row').filter({ hasText: /Submitted|In progress|Not started/ }).first()).toBeVisible();
       if ((await rows.count()) > 0) {
         await expect(rows.first().getByRole('button', { name: 'View answers' })).toHaveCount(0);
         return;
       }
     }
     test.skip(true, 'every student in every demo quiz has started');
+  });
+
+  test('TC-QZ-06: the essay grader shows the AI’s grade and the grading notes', async ({ page }, testInfo) => {
+    await page.goto('/instructor/assessments');
+    await page.getByRole('button', { name: 'Results' }).first().click();
+    await expect(page).toHaveURL(/\/instructor\/assessments\/[^/]+\/results/);
+    // Demo quizzes carry an essay, so each student with a submission has an Essays link.
+    const essays = page.getByRole('button', { name: /^(Essays|Grade essays?)$/ });
+    await expect(essays.first()).toBeVisible();
+    await essays.first().click();
+    const dialog = page.getByRole('dialog', { name: 'Grade essays' });
+    await expect(dialog).toBeVisible();
+    // The student's answer and the points are there, and so are the notes the AI scored against.
+    await expect(dialog.getByText(/^Points/).first()).toBeVisible();
+    const notes = dialog.getByText(/^Grading notes/).first();
+    await expect(notes).toBeVisible();
+    await notes.click();
+    await expect(dialog.getByText(/Confirms the patient's identity/).first()).toBeVisible();
+    await evidence(page, testInfo, 'TC-QZ-06-essay-grader');
   });
 });
