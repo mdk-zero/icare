@@ -758,6 +758,14 @@ export default function AssessmentQuestionsClient({
         competency_ids: [...f.competency_ids],
       })),
     ]);
+    // Drafts open ready to edit, as a question added by hand does: an unsaved
+    // question has no pencil, so without this a draft could not be changed
+    // (its explanation or grading notes included) until it had been saved.
+    setEditingQuestions((prev) => {
+      const next = new Set(prev);
+      forms.forEach((_, i) => next.add(`new_${startIdx + i}`));
+      return next;
+    });
     setQuestionBuilders((prev) => {
       const next = { ...prev };
       forms.forEach((f, i) => {
