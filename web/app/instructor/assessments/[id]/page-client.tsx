@@ -1233,6 +1233,25 @@ export default function AssessmentQuestionsClient({
             </div>
           )}
 
+          {/* Multiple choice, true/false and identification: the explanation students read when they review */}
+          {form.question_type !== "essay" && (
+            <div className="space-y-1.5">
+              <label className={`block text-xs font-semibold ${isEditing ? "text-gray-700" : "text-gray-400"}`} htmlFor={`explain-${q.id}`}>
+                Explanation <span className="font-normal text-gray-500">(students read this when they review their answers)</span>
+              </label>
+              <textarea
+                id={`explain-${q.id}`}
+                value={form.explanation}
+                onChange={(e) => isEditing && updateBuilderField(q.id, "explanation", e.target.value)}
+                disabled={!isEditing}
+                rows={2}
+                maxLength={4000}
+                placeholder="Why the answer is right. For an AI question this cites the skill step it comes from."
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm leading-relaxed text-gray-800 placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-600"
+              />
+            </div>
+          )}
+
           {/* Essay: the student writes; the instructor grades it out of its points */}
           {form.question_type === "essay" && (
             <div className="space-y-2">
@@ -1307,9 +1326,6 @@ export default function AssessmentQuestionsClient({
                 ))}
               </select>
             </div>
-            {form.explanation && form.question_type !== "essay" && (
-              <span className="text-xs text-gray-400">Has explanation</span>
-            )}
           </div>
           <div className={`flex items-center gap-1.5 ${canEdit ? "" : "hidden"}`}>
             <button
