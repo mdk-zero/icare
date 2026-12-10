@@ -14,17 +14,13 @@ import { TASK_RATING_BADGE, TASK_RATING_LABEL } from '@/lib/task-ratings';
 import { useCaseClock } from '@/hooks/useCaseClock';
 import { CountdownCard } from '@/components/CountdownCard';
 import { timeLimitLabel } from '@/lib/time-limit';
+import { splitSkillTitle } from '@/lib/return-demos';
+import { PeerReviewSection } from '@/components/PeerReviewSection';
 
 /** How often an open Return Demonstration re-checks for the instructor's grades. */
 const GRADE_POLL_MS = 8000;
 /** Below this BKT mastery a skill is worth reviewing before the demonstration. */
 const READY_AT = 0.7;
-
-/** "Assessing Body Temperature (Skill 1-1)" → ["Assessing Body Temperature", "Skill 1-1"] */
-function splitSkillTitle(title: string): [string, string | null] {
-  const m = /^(.*?)\s*\((Skill [\d-]+)\)\s*$/.exec(title);
-  return m ? [m[1], m[2]] : [title, null];
-}
 
 /**
  * A Return Demonstration: the Taylor's skills the student will demonstrate to
@@ -203,6 +199,8 @@ export default function ReturnDemoScreen() {
           />
         ) : null}
       </Card>
+
+      <PeerReviewSection assignmentId={assignmentId} tasks={tasks} />
 
       {!completed && toReview.length > 0 ? (
         <Card style={styles.readyCard}>
