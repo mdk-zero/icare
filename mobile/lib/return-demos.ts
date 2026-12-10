@@ -51,3 +51,9 @@ export function returnDemoStatus(
   }
   return { label: 'Scheduled', variant: 'default' };
 }
+
+/** "Assessing Body Temperature (Skill 1-1)" → ["Assessing Body Temperature", "Skill 1-1"] */
+export function splitSkillTitle(title: string): [string, string | null] {
+  const m = /^(.*?)\s*\((Skill [\d-]+)\)\s*$/.exec(title);
+  return m ? [m[1], m[2]] : [title, null];
+}

@@ -584,6 +584,64 @@ export async function saveReturnDemoForm(
   return result.form;
 }
 
+/** A rating a groupmate gives a step (migration 101); the same scale as the instructor's. */
+export type PeerRating = 'excellent' | 'satisfactory' | 'needs_practice' | 'not_applicable';
+
+export interface PeerSummary {
+  assignment_id: string;
+  student_id: string;
+  name: string;
+  my_review: 'none' | 'draft' | 'submitted';
+  locked: boolean;
+}
+
+/** The groupmates who have the same Return Demonstration as the student's own assignment. */
+export async function fetchPeers(assignmentId: string): Promise<CachedResult<{ peers: PeerSummary[]; team_name: string | null }>> {
+  return cachedGet<{ peers: PeerSummary[]; team_name: string | null }>(`/api/student/scenarios/${assignmentId}/peers`);
+}
+
+export interface PeerReviewBody {
+  ratings: Record<string, PeerRating>;
+  skill_notes: Record<string, string>;
+  comment: string | null;
+}
+
+export interface PeerReviewSheet {
+  reviewee: { name: string; scenario_title: string };
+  tasks: { id: string; title: string; description: string | null; steps: { id: string; title: string }[] }[];
+  review: (PeerReviewBody & { submitted_at: string | null }) | null;
+  locked: boolean;
+}
+
+/** A groupmate's checklist with the student's own review of it. */
+export async function fetchPeerReview(peerAssignmentId: string): Promise<CachedResult<PeerReviewSheet>> {
+  return cachedGet<PeerReviewSheet>(`/api/student/peer-reviews/${peerAssignmentId}`);
+}
+
+/** Saves a draft review of a groupmate; `submit` hands it in and locks it. Not queued offline: it needs an answer. */
+export async function savePeerReview(peerAssignmentId: string, body: PeerReviewBody, submit: boolean): Promise<void> {
+  await api<{ review: unknown }>(`/api/student/peer-reviews/${peerAssignmentId}`, {
+    method: 'PUT',
+    body: { ...body, submit },
+  });
+}
+
+export interface PeerFeedback {
+  reviews: {
+    reviewer_name: string;
+    ratings: Record<string, PeerRating>;
+    skill_notes: Record<string, string>;
+    comment: string | null;
+    submitted_at: string;
+  }[];
+  tally: Record<string, Record<PeerRating, number>>;
+}
+
+/** What groupmates said about the student's own Return Demonstration. */
+export async function fetchPeerFeedback(assignmentId: string): Promise<CachedResult<PeerFeedback>> {
+  return cachedGet<PeerFeedback>(`/api/student/scenarios/${assignmentId}/peer-feedback`);
+}
+
 /**
  * The student is ready: start the patient case's clock. It runs until the
  * instructor grades the last task; starting again keeps the first start.
