@@ -178,6 +178,14 @@ export default function EssayGradingModal({
                           </span>
                         )}
                       </div>
+                      {essay.guidance && (
+                        <details className="rounded-lg border border-hairline bg-subtle px-3 py-2 text-sm">
+                          <summary className="cursor-pointer text-xs font-semibold text-gray-700">
+                            Grading notes <span className="font-normal text-gray-500">(what the AI scored against; students never see them)</span>
+                          </summary>
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{essay.guidance}</p>
+                        </details>
+                      )}
                       <div className="rounded-lg border border-hairline bg-surface px-3 py-2.5">
                         {essay.answer_text ? (
                           <p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-800">{essay.answer_text}</p>

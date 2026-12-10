@@ -61,14 +61,25 @@ function essaysOf(ctx: Ctx, quizId: string) {
   return questionsOf(ctx, quizId).filter((q) => q.question_type === "essay");
 }
 
-function essayAttempt(ctx: Ctx, quizId: string, attempt: { id: string; score: number | null }, index: number) {
+/** About one try in six is one the AI could not grade (the student kept AI off, or it was down): it waits for the instructor. */
+const aiCouldNotGrade = (attemptId: string) => [...attemptId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 6 === 0;
+
+function essayAttempt(
+  ctx: Ctx,
+  quizId: string,
+  attempt: { id: string; score: number | null; total_questions?: number },
+  index: number,
+) {
   const essays = essaysOf(ctx, quizId);
   const rows = essays.map((q, i) => {
     const given = essayGrades.get(essayKey(attempt.id, q.id)) ?? null;
     const max = q.points || 10;
     const k = (index + i) % DEMO_AI_SHARES.length;
     const grade =
-      given ?? { points: Math.round(max * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k], graded_at: new Date().toISOString() };
+      given ??
+      (aiCouldNotGrade(attempt.id)
+        ? { points: null, feedback: null, graded_at: null }
+        : { points: Math.round(max * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k], graded_at: new Date().toISOString() });
     return {
       question_id: q.id,
       question: q.content,
@@ -79,14 +90,15 @@ function essayAttempt(ctx: Ctx, quizId: string, attempt: { id: string; score: nu
       points_awarded: grade.points,
       feedback: grade.feedback,
       graded_at: grade.graded_at,
-      ai_graded: given === null,
+      ai_graded: given === null && grade.points !== null,
     };
   });
   const awaiting = rows.some((r) => r.points_awarded === null);
   const max = rows.reduce((sum, r) => sum + r.max_points, 0);
   const earned = rows.reduce((sum, r) => sum + (r.points_awarded ?? 0), 0);
   // The try's own score stands for its checked questions; the essays add to it.
-  const checked = questionsOf(ctx, quizId).length - essays.length;
+  // A try serves a fixed number of questions (the essay is one of them), not the whole pool.
+  const checked = Math.max(0, (attempt.total_questions ?? questionsOf(ctx, quizId).length) - essays.length);
   const base = ((attempt.score ?? 0) / 100) * checked;
   const score = checked + max > 0 ? Math.round(((base + earned) / (checked + max)) * 10000) / 100 : 0;
   return { rows, awaiting, score };
