@@ -5,6 +5,7 @@ import { callAI, aiErrorResponse } from '@/app/lib/ai/generate';
 import { getSkills, isSkillId, type SkillDetail } from '@/app/lib/taylor-skills';
 import { ACTIVE_SKILL_AREA_IDS } from '@/scripts/taylors-chapters';
 import { guardAssessmentEdit } from '@/app/lib/assessment-access';
+import { ESSAY, ESSAY_DEFAULT_POINTS } from '@/app/lib/essay';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -95,6 +96,90 @@ Guidelines:
 - Never invent competency names outside the provided list.`;
 }
 
+/**
+ * Prompt for essay questions (097) written from one Taylor's skill checklist:
+ * each is a short clinical scenario the student answers in writing. The
+ * explanation is the instructor's grading notes, which the student never sees
+ * and the AI grader reads, so it lists what a full answer covers.
+ */
+function buildSkillEssayPrompt(skill: SkillDetail, topic: string, count: number): string {
+  const steps = skill.steps
+    .map((st) => `${st.section ? `[${st.section}] ` : ''}Step ${st.stepNo}: ${st.text}`)
+    .join('\n');
+  return `You are a clinical nursing educator writing essay questions for nursing students. Base every question on this Taylor's skill checklist:
+
+Skill ${skill.id}: ${skill.title}
+Goal: ${skill.goal}
+${steps}
+${topic ? `\nFaculty focus request: "${topic.replace(/"/g, '\\"')}"\n` : ''}
+Write exactly ${count} essay questions. Each one is a short, realistic clinical scenario (2-4 sentences: the patient, the setting and what has happened) followed by a question the student answers in a written paragraph, such as what they would do, in what order and why. Return ONLY a valid JSON object, no markdown:
+
+{
+  "questions": [
+    {
+      "content": "the scenario and the question",
+      "explanation": "Skill ${skill.id}, steps N-M: grading notes listing what a complete answer covers, one point per line"
+    }
+  ]
+}
+
+Rules:
+- Each scenario needs reasoning and a sequence of actions, not a one-word answer.
+- The grading notes must follow the checklist and name the key steps, safety checks and rationales a full answer includes.
+- Every explanation MUST start with "Skill ${skill.id}, step" or "Skill ${skill.id}, steps".
+- Never mention "the checklist" or "the book" in the question itself.`;
+}
+
+function buildEssayPrompt(
+  assessment: { title: string; description: string; category: string },
+  topic: string,
+  count: number,
+): string {
+  return `You are a clinical nursing education expert writing essay questions for nursing students.
+
+Assessment context:
+- Title: ${assessment.title}
+- Category: ${assessment.category}${assessment.description ? `\n- Description: ${assessment.description}` : ''}${topic ? `\n- Instructor focus request: "${topic.replace(/"/g, '\\"')}"` : ''}
+
+Write exactly ${count} essay questions. Each one is a short, realistic clinical scenario (2-4 sentences: the patient, the setting and what has happened) followed by a question the student answers in a written paragraph, such as what they would do, in what order and why. Return ONLY a valid JSON object with this exact structure (no markdown):
+
+{
+  "questions": [
+    {
+      "content": "the scenario and the question",
+      "explanation": "grading notes: what a complete answer covers, one point per line"
+    }
+  ]
+}
+
+Guidelines:
+- Scenarios must match the assessment's category and be clinically accurate.
+- Each needs reasoning and a sequence of actions, not a one-word answer.
+- The grading notes are for the instructor and the AI grader; the student never sees them.`;
+}
+
+/** Essay drafts: no options or correct answer, worth the default points. */
+function sanitizeEssayDrafts(input: Record<string, unknown>): GeneratedDraft[] {
+  const rawQuestions = Array.isArray(input.questions) ? input.questions : [];
+  const drafts: GeneratedDraft[] = [];
+  for (const raw of rawQuestions) {
+    if (!raw || typeof raw !== 'object') continue;
+    const q = raw as Record<string, unknown>;
+    const content = typeof q.content === 'string' ? q.content.trim() : '';
+    if (!content) continue;
+    drafts.push({
+      content,
+      options: [],
+      correct_index: 0,
+      question_type: ESSAY,
+      points: ESSAY_DEFAULT_POINTS,
+      explanation: typeof q.explanation === 'string' ? q.explanation.trim() : '',
+      competency_ids: [],
+    });
+  }
+  return drafts.slice(0, MAX_QUESTIONS);
+}
+
 function sanitizeDrafts(
   input: Record<string, unknown>,
   competencies: { id: string; name: string }[],
@@ -143,13 +228,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   const { id: assessmentId } = await params;
 
-  let body: { topic?: unknown; count?: unknown; skill_id?: unknown };
+  let body: { topic?: unknown; count?: unknown; skill_id?: unknown; question_type?: unknown };
   try {
-    body = (await request.json()) as { topic?: unknown; count?: unknown; skill_id?: unknown };
+    body = (await request.json()) as { topic?: unknown; count?: unknown; skill_id?: unknown; question_type?: unknown };
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
+  const essay = body.question_type === ESSAY;
   const topic = typeof body.topic === 'string' ? body.topic.trim() : '';
   const requested = Number(body.count);
   const count = Number.isInteger(requested)
@@ -187,9 +273,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const criterion = (criteria ?? []).find((c) =>
         new RegExp(`^Skills? [^·]*\\b${skill.id.replace('-', '\\-')}\\b`).test(c.name as string),
       );
-      const raw = await callAI(buildSkillPrompt(skill, topic, count));
+      const raw = await callAI(essay ? buildSkillEssayPrompt(skill, topic, count) : buildSkillPrompt(skill, topic, count));
       const citation = `Skill ${skill.id}`;
-      const questions = sanitizeDrafts(raw, []).map((q) => ({
+      const questions = (essay ? sanitizeEssayDrafts(raw) : sanitizeDrafts(raw, [])).map((q) => ({
         ...q,
         explanation: q.explanation.startsWith(citation) ? q.explanation : `${citation}: ${q.explanation}`,
         competency_ids: [skill.chapterId],
@@ -204,6 +290,28 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ questions });
     }
 
+    // Without a skill there is no criterion to infer, unless the quiz has just
+    // one: then that is where every question belongs.
+    const { data: allCriteria } = await supabase
+      .from('assessment_criteria')
+      .select('id')
+      .eq('assessment_id', assessmentId);
+    const onlyCriterion = (allCriteria ?? []).length === 1 ? ((allCriteria ?? [])[0].id as string) : null;
+
+    if (essay) {
+      const rawEssays = await callAI(
+        buildEssayPrompt(assessment as { title: string; description: string; category: string }, topic, count),
+      );
+      const essays = sanitizeEssayDrafts(rawEssays).map((q) => ({ ...q, criteria_id: onlyCriterion }));
+      if (essays.length === 0) {
+        return NextResponse.json(
+          { error: 'The AI response did not contain usable questions. Please try again.' },
+          { status: 502 },
+        );
+      }
+      return NextResponse.json({ questions: essays });
+    }
+
     const generated = await callAI(
       buildPrompt(
         assessment as { title: string; description: string; category: string },
@@ -213,7 +321,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       ),
     );
 
-    const questions = sanitizeDrafts(generated, competencyList);
+    const questions = sanitizeDrafts(generated, competencyList).map((q) => ({ ...q, criteria_id: onlyCriterion }));
     if (questions.length === 0) {
       return NextResponse.json(
         { error: 'The AI response did not contain usable questions. Please try again.' },

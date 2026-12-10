@@ -62,6 +62,8 @@ export default function AssessmentNewClient() {
   // from the quiz's title and description.
   const [aiSkill, setAiSkill] = useState("");
   const [aiTopic, setAiTopic] = useState("");
+  // What the AI writes: choosing from options, or scenarios answered in writing (graded by AI, then the instructor).
+  const [aiType, setAiType] = useState<"multiple_choice" | "essay">("multiple_choice");
   const [skillCatalog, setSkillCatalog] = useState<SkillSummary[]>([]);
 
   useEffect(() => {
@@ -196,6 +198,7 @@ export default function AssessmentNewClient() {
             topic: aiTopic.trim(),
             count: Math.min(lessonCount, MAX_AI_QUESTIONS),
             skill_id: aiSkill || undefined,
+            question_type: aiType,
           }),
         });
         const genJson = (await genRes.json()) as { questions?: DraftQuestion[]; error?: string };
@@ -562,6 +565,31 @@ export default function AssessmentNewClient() {
               {source === "ai" && (
                 <div className="space-y-4">
                   <div>
+                    <span className={labelClassName}>Question type</span>
+                    <div className="mt-1 flex gap-2" role="radiogroup" aria-label="Question type">
+                      {([
+                        ["multiple_choice", "Multiple choice"],
+                        ["essay", "Essay scenarios"],
+                      ] as const).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          role="radio"
+                          aria-checked={aiType === value}
+                          disabled={busy}
+                          onClick={() => setAiType(value)}
+                          className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                            aiType === value
+                              ? "border-brand-600 bg-brand-600/10 text-brand-700"
+                              : "border-gray-300 text-gray-600 hover:bg-gray-50"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
                     <label className={labelClassName} htmlFor="ai-skill">Write from</label>
                     <select
                       id="ai-skill"
@@ -584,8 +612,10 @@ export default function AssessmentNewClient() {
                     <p className="mt-1.5 flex items-start gap-1.5 text-xs text-gray-500">
                       <FontAwesomeIcon icon={faBookOpen} className="mt-0.5 h-3 w-3 text-brand-600" />
                       {aiSkill
-                        ? `Every question tests one step of the checklist and cites it, e.g. “Skill ${aiSkill}, step 9”.`
-                        : "Pick a Taylor's skill to ground every question in its checklist."}
+                        ? aiType === "essay"
+                          ? `Every scenario is built on the checklist, and its grading notes cite the steps, e.g. “Skill ${aiSkill}, steps 4-9”.`
+                          : `Every question tests one step of the checklist and cites it, e.g. “Skill ${aiSkill}, step 9”.`
+                        : "Pick a Taylor's skill to ground every question in its checklist and connect it to that skill's criterion."}
                     </p>
                   </div>
                   <div>
@@ -659,7 +689,7 @@ export default function AssessmentNewClient() {
                     <FontAwesomeIcon icon={faCircleInfo} className="mt-0.5 h-3.5 w-3.5 text-brand-600" />
                     {useAi ? (
                       <span>
-                        Writes <b>{count || "?"}</b> multiple-choice questions{aiSkill ? <> from Skill <b>{aiSkill}</b></> : null}. They
+                        Writes <b>{count || "?"}</b> {aiType === "essay" ? "essay scenarios" : "multiple-choice questions"}{aiSkill ? <> from Skill <b>{aiSkill}</b></> : null}. They
                         open in the quiz as drafts — review, edit and save each one before students see it.
                       </span>
                     ) : (
