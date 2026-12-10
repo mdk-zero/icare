@@ -1235,10 +1235,30 @@ export default function AssessmentQuestionsClient({
 
           {/* Essay: the student writes; the instructor grades it out of its points */}
           {form.question_type === "essay" && (
-            <p className={`text-xs ${isEditing ? "text-gray-500" : "text-gray-400"}`}>
-              Students write their answer. You grade it out of its points on the quiz&apos;s Results page; until
-              then it counts as 0.
-            </p>
+            <div className="space-y-2">
+              <p className={`text-xs ${isEditing ? "text-gray-500" : "text-gray-400"}`}>
+                Students write their answer. The AI grades it when they hand it in, and you can change the grade on
+                the quiz&apos;s Results page; until then it counts as 0.
+              </p>
+              <label className={`block text-xs font-semibold ${isEditing ? "text-gray-700" : "text-gray-400"}`} htmlFor={`notes-${q.id}`}>
+                Grading notes <span className="font-normal text-gray-500">(the model answer; students never see this)</span>
+              </label>
+              <textarea
+                id={`notes-${q.id}`}
+                value={form.explanation}
+                onChange={(e) => isEditing && updateBuilderField(q.id, "explanation", e.target.value)}
+                disabled={!isEditing}
+                rows={5}
+                maxLength={4000}
+                placeholder="What a complete answer covers, one point per line. The AI grader scores each student's essay against this, so write the ideas and answers you want credited."
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm leading-relaxed text-gray-800 placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-600"
+              />
+              {!form.explanation.trim() && (
+                <p className="text-xs text-amber-700">
+                  No grading notes yet. Without them the AI judges only on accuracy and clinical reasoning.
+                </p>
+              )}
+            </div>
           )}
         </div>
 
@@ -1287,7 +1307,7 @@ export default function AssessmentQuestionsClient({
                 ))}
               </select>
             </div>
-            {form.explanation && (
+            {form.explanation && form.question_type !== "essay" && (
               <span className="text-xs text-gray-400">Has explanation</span>
             )}
           </div>
