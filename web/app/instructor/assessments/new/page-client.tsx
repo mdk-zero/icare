@@ -41,6 +41,15 @@ const labelClassName = "block text-sm font-bold text-gray-800 mb-2";
 /** Where the first questions come from, if anywhere. */
 type Source = "none" | "lesson" | "ai";
 
+type AiType = "multiple_choice" | "true_false" | "short_answer" | "essay";
+
+const AI_TYPES: { key: AiType; label: string; hint: string }[] = [
+  { key: "multiple_choice", label: "Multiple choice", hint: "Four options, one right" },
+  { key: "true_false", label: "True or false", hint: "A statement to judge" },
+  { key: "short_answer", label: "Identification", hint: "A short typed answer" },
+  { key: "essay", label: "Essay", hint: "A scenario answered in writing" },
+];
+
 /** The skill-based generator writes at most this many per request. */
 const MAX_AI_QUESTIONS = 10;
 
@@ -62,8 +71,8 @@ export default function AssessmentNewClient() {
   // from the quiz's title and description.
   const [aiSkill, setAiSkill] = useState("");
   const [aiTopic, setAiTopic] = useState("");
-  // What the AI writes: choosing from options, or scenarios answered in writing (graded by AI, then the instructor).
-  const [aiType, setAiType] = useState<"multiple_choice" | "essay">("multiple_choice");
+  // What the AI writes; with more than one picked it mixes them.
+  const [aiTypes, setAiTypes] = useState<Set<AiType>>(() => new Set<AiType>(["multiple_choice"]));
   const [skillCatalog, setSkillCatalog] = useState<SkillSummary[]>([]);
 
   useEffect(() => {
@@ -198,7 +207,7 @@ export default function AssessmentNewClient() {
             topic: aiTopic.trim(),
             count: Math.min(lessonCount, MAX_AI_QUESTIONS),
             skill_id: aiSkill || undefined,
-            question_type: aiType,
+            question_types: AI_TYPES.map((t) => t.key).filter((k) => aiTypes.has(k)),
           }),
         });
         const genJson = (await genRes.json()) as { questions?: DraftQuestion[]; error?: string };
@@ -565,29 +574,41 @@ export default function AssessmentNewClient() {
               {source === "ai" && (
                 <div className="space-y-4">
                   <div>
-                    <span className={labelClassName}>Question type</span>
-                    <div className="mt-1 flex gap-2" role="radiogroup" aria-label="Question type">
-                      {([
-                        ["multiple_choice", "Multiple choice"],
-                        ["essay", "Essay scenarios"],
-                      ] as const).map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          role="radio"
-                          aria-checked={aiType === value}
-                          disabled={busy}
-                          onClick={() => setAiType(value)}
-                          className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
-                            aiType === value
-                              ? "border-brand-600 bg-brand-600/10 text-brand-700"
-                              : "border-gray-300 text-gray-600 hover:bg-gray-50"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
+                    <span className={labelClassName}>Question types</span>
+                    <div className="mt-1 flex flex-wrap gap-2" role="group" aria-label="Question types">
+                      {AI_TYPES.map((t) => {
+                        const on = aiTypes.has(t.key);
+                        return (
+                          <button
+                            key={t.key}
+                            type="button"
+                            aria-pressed={on}
+                            disabled={busy}
+                            title={t.hint}
+                            onClick={() =>
+                              setAiTypes((prev) => {
+                                const next = new Set(prev);
+                                // At least one stays on.
+                                if (next.has(t.key)) {
+                                  if (next.size > 1) next.delete(t.key);
+                                } else next.add(t.key);
+                                return next;
+                              })
+                            }
+                            className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                              on
+                                ? "border-brand-600 bg-brand-600/10 text-brand-700"
+                                : "border-gray-300 text-gray-600 hover:bg-gray-50"
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        );
+                      })}
                     </div>
+                    <p className="mt-1.5 text-xs text-gray-500">
+                      {aiTypes.size > 1 ? "Mixed evenly across the types you pick." : "Pick more than one to mix them."}
+                    </p>
                   </div>
                   <div>
                     <label className={labelClassName} htmlFor="ai-skill">Write from</label>
@@ -612,9 +633,7 @@ export default function AssessmentNewClient() {
                     <p className="mt-1.5 flex items-start gap-1.5 text-xs text-gray-500">
                       <FontAwesomeIcon icon={faBookOpen} className="mt-0.5 h-3 w-3 text-brand-600" />
                       {aiSkill
-                        ? aiType === "essay"
-                          ? `Every scenario is built on the checklist, and its grading notes cite the steps, e.g. “Skill ${aiSkill}, steps 4-9”.`
-                          : `Every question tests one step of the checklist and cites it, e.g. “Skill ${aiSkill}, step 9”.`
+                        ? `Every question tests the checklist and cites its step, e.g. “Skill ${aiSkill}, step 9”, and goes to that skill's criterion.`
                         : "Pick a Taylor's skill to ground every question in its checklist and connect it to that skill's criterion."}
                     </p>
                   </div>
@@ -689,7 +708,7 @@ export default function AssessmentNewClient() {
                     <FontAwesomeIcon icon={faCircleInfo} className="mt-0.5 h-3.5 w-3.5 text-brand-600" />
                     {useAi ? (
                       <span>
-                        Writes <b>{count || "?"}</b> {aiType === "essay" ? "essay scenarios" : "multiple-choice questions"}{aiSkill ? <> from Skill <b>{aiSkill}</b></> : null}. They
+                        Writes <b>{count || "?"}</b> {AI_TYPES.filter((t) => aiTypes.has(t.key)).map((t) => t.label.toLowerCase()).join(", ")} questions{aiSkill ? <> from Skill <b>{aiSkill}</b></> : null}. They
                         open in the quiz as drafts — review, edit and save each one before students see it.
                       </span>
                     ) : (

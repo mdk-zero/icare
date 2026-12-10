@@ -476,43 +476,90 @@ route("DELETE", "/api/faculty/questions/:id", (ctx) => {
   return { ok: true };
 });
 
-/** "AI" questions: drafts drawn from the Taylor's question bank for the chosen skill. */
+/**
+ * "AI" questions: drafts made from the Taylor's question bank for the chosen
+ * skill, in the types asked for (multiple choice, true/false, identification,
+ * essay), each placed on a criterion that is made when the quiz has none yet.
+ */
 route("POST", "/api/faculty/assessments/:id/questions/generate", async (ctx) => {
   if (!staffOnly(ctx)) return forbidden();
-  const { body } = ctx;
+  const { body, db } = ctx;
+  const quiz = db.quizzes.find((q) => q.id === ctx.params.id);
+  if (!quiz) return notFound("Assessment not found");
   await sleep(1400);
-  const count = Math.max(1, Math.min(20, Number(body?.count) || 5));
+  const count = Math.max(1, Math.min(10, Number(body?.count) || 5));
   const skill = typeof body?.skill_id === "string" && SKILL_QUESTIONS[body.skill_id] ? body.skill_id : null;
-  if (body?.question_type === "essay") {
-    // Essay scenarios, built on the same skill banks: each takes a question's
-    // checklist step as the thing the student must reason through in writing.
-    const source = skill ? SKILL_QUESTIONS[skill].map((q) => ({ ...q, skill })) : Object.entries(SKILL_QUESTIONS).flatMap(([id, qs]) => qs.slice(0, 1).map((q) => ({ ...q, skill: id })));
-    return {
-      questions: source.slice(0, count).map((q, i) => ({
-        content: `${["A patient on your unit needs this care.", "You are caring for a patient who is anxious about a procedure.", "A colleague asks you to double-check your work on a patient."][i % 3]} ${q.content} Describe what you would do, in order, and explain why each step matters.`,
+  const asked: unknown[] = Array.isArray(body?.question_types) ? body.question_types : [body?.question_type];
+  const types = (["multiple_choice", "true_false", "short_answer", "essay"] as const).filter((t) => asked.includes(t));
+  if (types.length === 0) types.push("multiple_choice");
+
+  const source = skill
+    ? SKILL_QUESTIONS[skill].map((q) => ({ ...q, skill }))
+    : Object.entries(SKILL_QUESTIONS).flatMap(([id, qs]) => qs.slice(0, 2).map((q) => ({ ...q, skill: id })));
+  const catalog = await listSkillSummaries();
+
+  // The criterion for a skill's chapter (and the skill itself, when one was chosen).
+  const criterionFor = (skillId: string, withSkill: boolean) => {
+    const sk = catalog.find((c) => c.id === skillId);
+    if (!sk) return null;
+    const skillRef = withSkill ? skillId : null;
+    const found = db.criteria.find(
+      (c) => c.assessment_id === quiz.id && c.competency_id === sk.chapterId && ((c as { skill_id?: string | null }).skill_id ?? null) === skillRef,
+    );
+    if (found) return found.id;
+    const label = `Chapter ${sk.chapter} · ${sk.area}`;
+    const criterion = {
+      id: newId(),
+      assessment_id: quiz.id,
+      name: withSkill ? `${label} · Skill ${skillId}` : label,
+      weight: PROVISIONAL_CRITERION_WEIGHT,
+      competency_id: sk.chapterId,
+      skill_id: skillRef,
+      sort_order: Math.max(-1, ...db.criteria.filter((c) => c.assessment_id === quiz.id).map((c) => c.sort_order)) + 1,
+      min_questions: 1,
+      created_at: new Date().toISOString(),
+    };
+    db.criteria.push(criterion);
+    return criterion.id;
+  };
+
+  const intro = ["A patient on your unit needs this care.", "You are caring for a patient who is anxious about a procedure.", "A colleague asks you to double-check your work on a patient."];
+  const questions = source.slice(0, count).map((q, i) => {
+    const type = types[i % types.length];
+    const right = q.options[q.correct_index] ?? "";
+    const base = { competency_ids: [] as string[], criteria_id: criterionFor(q.skill, Boolean(skill)) };
+    if (type === "essay") {
+      return {
+        ...base,
+        content: `${intro[i % 3]} ${q.content} Describe what you would do, in order, and explain why each step matters.`,
         options: [],
         correct_index: 0,
         question_type: "essay",
         points: 10,
         explanation: `${q.explanation}\nA full answer: names the steps in a safe order, gives the rationale for each, and says what to document or report.`,
-        competency_ids: [],
-        criteria_id: null,
-      })),
-    };
-  }
-  const pool = skill ? SKILL_QUESTIONS[skill] : Object.values(SKILL_QUESTIONS).flat();
-  return {
-    questions: pool.slice(0, count).map((q) => ({
-      content: q.content,
-      options: q.options,
-      correct_index: q.correct_index,
-      question_type: "multiple_choice",
-      points: 10,
-      explanation: q.explanation,
-      competency_ids: [],
-      criteria_id: null,
-    })),
-  };
+      };
+    }
+    if (type === "short_answer") {
+      return { ...base, content: q.content, options: [right], correct_index: 0, question_type: "short_answer", points: 1, explanation: q.explanation };
+    }
+    if (type === "true_false") {
+      // Alternate true and false statements from the same question.
+      const wrong = q.options.find((_, k) => k !== q.correct_index) ?? right;
+      const isTrue = i % 2 === 0;
+      return {
+        ...base,
+        content: `True or false: ${isTrue ? right : wrong} (${q.content})`,
+        options: ["True", "False"],
+        correct_index: isTrue ? 0 : 1,
+        question_type: "true_false",
+        points: 1,
+        explanation: q.explanation,
+      };
+    }
+    return { ...base, content: q.content, options: q.options, correct_index: q.correct_index, question_type: "multiple_choice", points: 1, explanation: q.explanation };
+  });
+  reweigh(ctx, quiz.id);
+  return { questions };
 });
 
 route("POST", "/api/faculty/assessments/:id/questions/generate-from-lesson", async (ctx) => {
