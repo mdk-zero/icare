@@ -9,7 +9,8 @@ import { evidence, observation, startDemo } from './qa-helpers';
  *   TC-QZ-03  every other question type has an editable explanation
  *   TC-QZ-04  an instructor can view a student's answers from the results
  *   TC-QZ-05  a student who has not submitted has no answers to view
- *   TC-QZ-06  the essay grader shows the AI's grade, the grading notes and the essays the AI could not grade
+ *   TC-QZ-06  the essay grader shows the AI's grade and the grading notes
+ *   TC-QZ-07  an essay the AI has not graded opens with the AI's recommended score, which saves as the instructor's grade
  */
 
 /** Creates a quiz with the AI from the New Quiz page and lands in its editor. */
@@ -149,5 +150,37 @@ test.describe('Quiz authoring and results, demo', () => {
     await notes.click();
     await expect(dialog.getByText(/Confirms the patient's identity/).first()).toBeVisible();
     await evidence(page, testInfo, 'TC-QZ-06-essay-grader');
+  });
+
+  test('TC-QZ-07: an ungraded essay opens with the AI’s recommended score, which saves as a grade', async ({ page }, testInfo) => {
+    await page.goto('/instructor/assessments');
+    await expect(page.getByRole('button', { name: 'Results' }).first()).toBeVisible();
+    const quizzes = await page.getByRole('button', { name: 'Results' }).count();
+    // Look through the quizzes for a student whose essay still waits to be graded.
+    let found = false;
+    for (let i = 0; i < quizzes && !found; i++) {
+      await page.goto('/instructor/assessments');
+      await page.getByRole('button', { name: 'Results' }).nth(i).click();
+      await expect(page).toHaveURL(/\/instructor\/assessments\/[^/]+\/results/);
+      await expect(page.getByRole('row').filter({ hasText: /Submitted|In progress|Not started/ }).first()).toBeVisible();
+      const toGrade = page.getByRole('button', { name: /^Grade essays?$/ });
+      if ((await toGrade.count()) > 0) {
+        await toGrade.first().click();
+        found = true;
+      }
+    }
+    test.skip(!found, 'no demo essay is waiting to be graded');
+    const dialog = page.getByRole('dialog', { name: 'Grade essays' });
+    await expect(dialog.getByText('To grade').first()).toBeVisible();
+    // The recommendation arrives, filled into the points box and marked as the AI's.
+    await expect(dialog.getByText(/AI recommended/).first()).toBeVisible();
+    const points = dialog.getByRole('spinbutton').first();
+    await expect(points).not.toHaveValue('');
+    await expect(dialog.getByPlaceholder('Feedback for the student (optional)').first()).not.toHaveValue('');
+    await evidence(page, testInfo, 'TC-QZ-07-recommended-score');
+    // Nothing counts until it is saved; saving grades the essay.
+    await dialog.getByRole('button', { name: 'Save changes' }).first().click();
+    await expect(dialog.getByText('To grade')).toHaveCount(0);
+    await expect(dialog.getByText(/Graded · \d+%/).first()).toBeVisible();
   });
 });
