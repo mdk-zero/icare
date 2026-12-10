@@ -759,6 +759,22 @@ route("GET", "/api/faculty/assessments/:id/answers", (ctx) => {
   };
 });
 
+/** The AI's recommendation for essays it has not graded: the same grade it gives the ones it does. */
+route("POST", "/api/faculty/attempts/:id/essays/suggest", async (ctx) => {
+  if (!staffOnly(ctx)) return forbidden();
+  const { db } = ctx;
+  const attempt = db.attempts.find((a) => a.id === ctx.params.id);
+  if (!attempt || !scopedIds(ctx).has(attempt.student_id)) return notFound("Attempt not found");
+  await sleep(900);
+  const rows = essayAttempt(ctx, attempt.assessment_id, attempt, 0).rows.filter((r) => r.points_awarded === null);
+  return {
+    suggestions: rows.map((r, i) => {
+      const k = i % DEMO_AI_SHARES.length;
+      return { question_id: r.question_id, points: Math.round(r.max_points * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k] };
+    }),
+  };
+});
+
 route("POST", "/api/faculty/attempts/:id/essays", (ctx) => {
   if (!staffOnly(ctx)) return forbidden();
   const { db, body } = ctx;
