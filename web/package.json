@@ -16,6 +16,7 @@
     "check:courses": "tsx scripts/check-course-progress.ts",
     "check:grading": "tsx scripts/check-course-grading.ts",
     "check:return-demos": "tsx scripts/check-return-demos.ts",
+    "check:peer-reviews": "tsx scripts/check-peer-reviews.ts",
     "check:focus": "tsx scripts/check-skill-focus.ts",
     "check:curriculum": "tsx scripts/check-curriculum.ts",
     "check:course-rules": "tsx scripts/check-course-rules.ts",
