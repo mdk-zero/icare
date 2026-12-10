@@ -22,6 +22,7 @@ import { usePageData } from "../../../../lib/use-page-data";
 import { fetchReport, saveBlob } from "../../../../lib/reports/client";
 import { loadingToast } from "../../../../components/Toast";
 import EssayGradingModal from "./essay-grading";
+import AnswersViewerModal from "./answers-viewer";
 
 type Status = "submitted" | "in_progress" | "not_started";
 
@@ -139,6 +140,7 @@ export default function AssessmentResultsClient({ assessmentId }: { assessmentId
   const [scoreFilter, setScoreFilter] = useState<ScoreBand>("all");
 
   const [grading, setGrading] = useState<{ id: string; name: string } | null>(null);
+  const [viewing, setViewing] = useState<{ id: string; name: string } | null>(null);
   const { data, loading, error: loadError, refresh } = usePageData(`faculty:assessment-results:${assessmentId}`, async () => {
     const res = await apiFetch(`/api/faculty/assessments/${assessmentId}/results`, {
       credentials: "include",
@@ -538,6 +540,15 @@ export default function AssessmentResultsClient({ assessmentId }: { assessmentId
                               Essays
                             </button>
                           ) : null}
+                          {r.submitted_count > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setViewing({ id: r.student_id, name: r.name })}
+                              className="mt-1 block text-xs font-medium text-brand-600 hover:text-brand-700"
+                            >
+                              View answers
+                            </button>
+                          )}
                         </td>
                         <td className="px-4 py-4 text-sm text-gray-600 sm:px-6">
                           {r.attempt_count === 0 ? "—" : r.attempt_count}
@@ -580,6 +591,10 @@ export default function AssessmentResultsClient({ assessmentId }: { assessmentId
             </div>
           )}
         </>
+      )}
+
+      {viewing && (
+        <AnswersViewerModal assessmentId={assessmentId} student={viewing} onClose={() => setViewing(null)} />
       )}
 
       {grading && (

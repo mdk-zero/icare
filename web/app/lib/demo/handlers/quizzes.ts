@@ -633,6 +633,56 @@ route("GET", "/api/faculty/assessments/:id/essays", (ctx) => {
   };
 });
 
+route("GET", "/api/faculty/assessments/:id/answers", (ctx) => {
+  if (!staffOnly(ctx)) return forbidden();
+  const { db } = ctx;
+  const quiz = db.quizzes.find((q) => q.id === ctx.params.id);
+  if (!quiz) return notFound("Assessment not found");
+  const studentId = ctx.query.get("student_id");
+  if (!studentId) return json({ error: "student_id is required" }, 400);
+  if (!scopedIds(ctx).has(studentId)) return notFound("Student not found");
+  const tries = db.attempts
+    .filter((a) => a.assessment_id === quiz.id && a.student_id === studentId && a.status === "submitted")
+    .sort((a, b) => (b.submitted_at ?? "").localeCompare(a.submitted_at ?? ""));
+  const questions = questionsOf(ctx, quiz.id);
+  return {
+    attempts: tries.map((a, t) => {
+      // Demo tries keep only a score, so the answers are worked back from it:
+      // as many right as the score says, the rest wrong, the same every visit.
+      const checked = questions.filter((q) => q.question_type !== "essay");
+      const right = Math.round(((a.score ?? 0) / 100) * checked.length);
+      const wrong = new Set(checked.filter((_, i) => (i + t) % Math.max(1, checked.length) >= right).map((q) => q.id));
+      return {
+        attempt_id: a.id,
+        submitted_at: a.submitted_at,
+        score: a.score,
+        time_taken_seconds: a.time_taken_seconds,
+        answers: questions.map((q, i) => {
+          if (q.question_type === "essay") {
+            const essay = essayAttempt(ctx, quiz.id, a, t).rows.find((r) => r.question_id === q.id);
+            const max = essay?.max_points ?? q.points ?? 10;
+            const earned = essay?.points_awarded ?? null;
+            return {
+              question_id: q.id, position: q.position, type: "essay", question: q.content, options: [],
+              selected_index: null, selected_text: null, correct_index: null, correct_text: null,
+              is_correct: earned !== null && earned >= max * 0.75, explanation: q.explanation || null,
+              time_spent_seconds: null, essay_points: earned, essay_max_points: max,
+            };
+          }
+          const isWrong = wrong.has(q.id);
+          const picked = isWrong ? (q.correct_index + 1) % Math.max(1, q.options.length) : q.correct_index;
+          return {
+            question_id: q.id, position: q.position, type: q.question_type, question: q.content, options: q.options,
+            selected_index: picked, selected_text: q.options[picked] ?? null, correct_index: q.correct_index,
+            correct_text: q.options[q.correct_index] ?? null, is_correct: !isWrong, explanation: q.explanation || null,
+            time_spent_seconds: 20 + ((i * 7 + t) % 40), essay_points: null, essay_max_points: null,
+          };
+        }),
+      };
+    }),
+  };
+});
+
 route("POST", "/api/faculty/attempts/:id/essays", (ctx) => {
   if (!staffOnly(ctx)) return forbidden();
   const { db, body } = ctx;
