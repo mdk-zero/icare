@@ -2493,6 +2493,50 @@ export async function fetchQuizEssays(
   }
 }
 
+export interface QuizAnswerRow {
+  question_id: string;
+  position: number;
+  type: string;
+  question: string;
+  options: string[];
+  selected_index: number | null;
+  selected_text: string | null;
+  correct_index: number | null;
+  correct_text: string | null;
+  is_correct: boolean;
+  explanation: string | null;
+  time_spent_seconds: number | null;
+  essay_points: number | null;
+  essay_max_points: number | null;
+}
+
+export interface QuizAnswerAttempt {
+  attempt_id: string;
+  submitted_at: string | null;
+  score: number | null;
+  time_taken_seconds: number | null;
+  answers: QuizAnswerRow[];
+}
+
+/** One student's answers on a quiz, by graded try, newest first. */
+export async function fetchStudentQuizAnswers(
+  assessmentId: string,
+  studentId: string,
+): Promise<{ attempts: QuizAnswerAttempt[]; error?: string }> {
+  try {
+    const res = await apiFetch(
+      `/api/faculty/assessments/${assessmentId}/answers?student_id=${encodeURIComponent(studentId)}`,
+      { credentials: "include" },
+    );
+    const json = (await res.json().catch(() => ({}))) as { attempts?: QuizAnswerAttempt[]; error?: string };
+    if (!res.ok) return { attempts: [], error: json.error ?? "Unable to load the answers" };
+    return { attempts: json.attempts ?? [] };
+  } catch (err) {
+    console.error("fetchStudentQuizAnswers() failed", err);
+    return { attempts: [], error: "Unable to load the answers" };
+  }
+}
+
 /** Grades essays on one attempt; the attempt's new score, and whether any essay is still ungraded. */
 export async function gradeEssays(
   attemptId: string,
