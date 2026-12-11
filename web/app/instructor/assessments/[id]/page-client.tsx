@@ -345,7 +345,9 @@ export default function AssessmentQuestionsClient({
         });
         setBlockers(json.blockers ?? []);
         const loaded = json.assessment.questions ?? [];
-        setQuestions(loaded);
+        // A reload keeps the unsaved drafts on screen (AI drafts, questions just
+        // added): the server does not have them, so replacing the list would drop them.
+        setQuestions((prev) => [...loaded, ...prev.filter((q) => q.id.startsWith("new_"))]);
         const builders: Record<string, QuestionFormData> = {};
         for (const q of loaded) {
           builders[q.id] = {
@@ -367,7 +369,10 @@ export default function AssessmentQuestionsClient({
             skill_id: q.skill_id ?? null,
           };
         }
-        setQuestionBuilders(builders);
+        setQuestionBuilders((prev) => {
+          const drafts = Object.fromEntries(Object.entries(prev).filter(([id]) => id.startsWith("new_")));
+          return { ...builders, ...drafts };
+        });
       }
 
       if (criteriaRes.ok) {
@@ -758,6 +763,14 @@ export default function AssessmentQuestionsClient({
         competency_ids: [...f.competency_ids],
       })),
     ]);
+    // Drafts open ready to edit, as a question added by hand does: an unsaved
+    // question has no pencil, so without this a draft could not be changed
+    // (its explanation or grading notes included) until it had been saved.
+    setEditingQuestions((prev) => {
+      const next = new Set(prev);
+      forms.forEach((_, i) => next.add(`new_${startIdx + i}`));
+      return next;
+    });
     setQuestionBuilders((prev) => {
       const next = { ...prev };
       forms.forEach((f, i) => {
@@ -1233,12 +1246,51 @@ export default function AssessmentQuestionsClient({
             </div>
           )}
 
+          {/* Multiple choice, true/false and identification: the explanation students read when they review */}
+          {form.question_type !== "essay" && (
+            <div className="space-y-1.5">
+              <label className={`block text-xs font-semibold ${isEditing ? "text-gray-700" : "text-gray-400"}`} htmlFor={`explain-${q.id}`}>
+                Explanation <span className="font-normal text-gray-500">(students read this when they review their answers)</span>
+              </label>
+              <textarea
+                id={`explain-${q.id}`}
+                value={form.explanation}
+                onChange={(e) => isEditing && updateBuilderField(q.id, "explanation", e.target.value)}
+                disabled={!isEditing}
+                rows={2}
+                maxLength={4000}
+                placeholder="Why the answer is right. For an AI question this cites the skill step it comes from."
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm leading-relaxed text-gray-800 placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-600"
+              />
+            </div>
+          )}
+
           {/* Essay: the student writes; the instructor grades it out of its points */}
           {form.question_type === "essay" && (
-            <p className={`text-xs ${isEditing ? "text-gray-500" : "text-gray-400"}`}>
-              Students write their answer. You grade it out of its points on the quiz&apos;s Results page; until
-              then it counts as 0.
-            </p>
+            <div className="space-y-2">
+              <p className={`text-xs ${isEditing ? "text-gray-500" : "text-gray-400"}`}>
+                Students write their answer. The AI grades it when they hand it in, and you can change the grade on
+                the quiz&apos;s Results page; until then it counts as 0.
+              </p>
+              <label className={`block text-xs font-semibold ${isEditing ? "text-gray-700" : "text-gray-400"}`} htmlFor={`notes-${q.id}`}>
+                Grading notes <span className="font-normal text-gray-500">(the model answer; students never see this)</span>
+              </label>
+              <textarea
+                id={`notes-${q.id}`}
+                value={form.explanation}
+                onChange={(e) => isEditing && updateBuilderField(q.id, "explanation", e.target.value)}
+                disabled={!isEditing}
+                rows={5}
+                maxLength={4000}
+                placeholder="What a complete answer covers, one point per line. The AI grader scores each student's essay against this, so write the ideas and answers you want credited."
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm leading-relaxed text-gray-800 placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-600"
+              />
+              {!form.explanation.trim() && (
+                <p className="text-xs text-amber-700">
+                  No grading notes yet. Without them the AI judges only on accuracy and clinical reasoning.
+                </p>
+              )}
+            </div>
           )}
         </div>
 
@@ -1287,9 +1339,6 @@ export default function AssessmentQuestionsClient({
                 ))}
               </select>
             </div>
-            {form.explanation && (
-              <span className="text-xs text-gray-400">Has explanation</span>
-            )}
           </div>
           <div className={`flex items-center gap-1.5 ${canEdit ? "" : "hidden"}`}>
             <button

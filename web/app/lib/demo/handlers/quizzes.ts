@@ -61,14 +61,25 @@ function essaysOf(ctx: Ctx, quizId: string) {
   return questionsOf(ctx, quizId).filter((q) => q.question_type === "essay");
 }
 
-function essayAttempt(ctx: Ctx, quizId: string, attempt: { id: string; score: number | null }, index: number) {
+/** About one try in six is one the AI could not grade (the student kept AI off, or it was down): it waits for the instructor. */
+const aiCouldNotGrade = (attemptId: string) => [...attemptId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 6 === 0;
+
+function essayAttempt(
+  ctx: Ctx,
+  quizId: string,
+  attempt: { id: string; score: number | null; total_questions?: number },
+  index: number,
+) {
   const essays = essaysOf(ctx, quizId);
   const rows = essays.map((q, i) => {
     const given = essayGrades.get(essayKey(attempt.id, q.id)) ?? null;
     const max = q.points || 10;
     const k = (index + i) % DEMO_AI_SHARES.length;
     const grade =
-      given ?? { points: Math.round(max * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k], graded_at: new Date().toISOString() };
+      given ??
+      (aiCouldNotGrade(attempt.id)
+        ? { points: null, feedback: null, graded_at: null }
+        : { points: Math.round(max * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k], graded_at: new Date().toISOString() });
     return {
       question_id: q.id,
       question: q.content,
@@ -79,14 +90,15 @@ function essayAttempt(ctx: Ctx, quizId: string, attempt: { id: string; score: nu
       points_awarded: grade.points,
       feedback: grade.feedback,
       graded_at: grade.graded_at,
-      ai_graded: given === null,
+      ai_graded: given === null && grade.points !== null,
     };
   });
   const awaiting = rows.some((r) => r.points_awarded === null);
   const max = rows.reduce((sum, r) => sum + r.max_points, 0);
   const earned = rows.reduce((sum, r) => sum + (r.points_awarded ?? 0), 0);
   // The try's own score stands for its checked questions; the essays add to it.
-  const checked = questionsOf(ctx, quizId).length - essays.length;
+  // A try serves a fixed number of questions (the essay is one of them), not the whole pool.
+  const checked = Math.max(0, (attempt.total_questions ?? questionsOf(ctx, quizId).length) - essays.length);
   const base = ((attempt.score ?? 0) / 100) * checked;
   const score = checked + max > 0 ? Math.round(((base + earned) / (checked + max)) * 10000) / 100 : 0;
   return { rows, awaiting, score };
@@ -476,26 +488,90 @@ route("DELETE", "/api/faculty/questions/:id", (ctx) => {
   return { ok: true };
 });
 
-/** "AI" questions: drafts drawn from the Taylor's question bank for the chosen skill. */
+/**
+ * "AI" questions: drafts made from the Taylor's question bank for the chosen
+ * skill, in the types asked for (multiple choice, true/false, identification,
+ * essay), each placed on a criterion that is made when the quiz has none yet.
+ */
 route("POST", "/api/faculty/assessments/:id/questions/generate", async (ctx) => {
   if (!staffOnly(ctx)) return forbidden();
-  const { body } = ctx;
+  const { body, db } = ctx;
+  const quiz = db.quizzes.find((q) => q.id === ctx.params.id);
+  if (!quiz) return notFound("Assessment not found");
   await sleep(1400);
-  const count = Math.max(1, Math.min(20, Number(body?.count) || 5));
+  const count = Math.max(1, Math.min(10, Number(body?.count) || 5));
   const skill = typeof body?.skill_id === "string" && SKILL_QUESTIONS[body.skill_id] ? body.skill_id : null;
-  const pool = skill ? SKILL_QUESTIONS[skill] : Object.values(SKILL_QUESTIONS).flat();
-  return {
-    questions: pool.slice(0, count).map((q) => ({
-      content: q.content,
-      options: q.options,
-      correct_index: q.correct_index,
-      question_type: "multiple_choice",
-      points: 10,
-      explanation: q.explanation,
-      competency_ids: [],
-      criteria_id: null,
-    })),
+  const asked: unknown[] = Array.isArray(body?.question_types) ? body.question_types : [body?.question_type];
+  const types = (["multiple_choice", "true_false", "short_answer", "essay"] as const).filter((t) => asked.includes(t));
+  if (types.length === 0) types.push("multiple_choice");
+
+  const source = skill
+    ? SKILL_QUESTIONS[skill].map((q) => ({ ...q, skill }))
+    : Object.entries(SKILL_QUESTIONS).flatMap(([id, qs]) => qs.slice(0, 2).map((q) => ({ ...q, skill: id })));
+  const catalog = await listSkillSummaries();
+
+  // The criterion for a skill's chapter (and the skill itself, when one was chosen).
+  const criterionFor = (skillId: string, withSkill: boolean) => {
+    const sk = catalog.find((c) => c.id === skillId);
+    if (!sk) return null;
+    const skillRef = withSkill ? skillId : null;
+    const found = db.criteria.find(
+      (c) => c.assessment_id === quiz.id && c.competency_id === sk.chapterId && ((c as { skill_id?: string | null }).skill_id ?? null) === skillRef,
+    );
+    if (found) return found.id;
+    const label = `Chapter ${sk.chapter} · ${sk.area}`;
+    const criterion = {
+      id: newId(),
+      assessment_id: quiz.id,
+      name: withSkill ? `${label} · Skill ${skillId}` : label,
+      weight: PROVISIONAL_CRITERION_WEIGHT,
+      competency_id: sk.chapterId,
+      skill_id: skillRef,
+      sort_order: Math.max(-1, ...db.criteria.filter((c) => c.assessment_id === quiz.id).map((c) => c.sort_order)) + 1,
+      min_questions: 1,
+      created_at: new Date().toISOString(),
+    };
+    db.criteria.push(criterion);
+    return criterion.id;
   };
+
+  const intro = ["A patient on your unit needs this care.", "You are caring for a patient who is anxious about a procedure.", "A colleague asks you to double-check your work on a patient."];
+  const questions = source.slice(0, count).map((q, i) => {
+    const type = types[i % types.length];
+    const right = q.options[q.correct_index] ?? "";
+    const base = { competency_ids: [] as string[], criteria_id: criterionFor(q.skill, Boolean(skill)) };
+    if (type === "essay") {
+      return {
+        ...base,
+        content: `${intro[i % 3]} ${q.content} Describe what you would do, in order, and explain why each step matters.`,
+        options: [],
+        correct_index: 0,
+        question_type: "essay",
+        points: 10,
+        explanation: `${q.explanation}\nA full answer: names the steps in a safe order, gives the rationale for each, and says what to document or report.`,
+      };
+    }
+    if (type === "short_answer") {
+      return { ...base, content: q.content, options: [right], correct_index: 0, question_type: "short_answer", points: 1, explanation: q.explanation };
+    }
+    if (type === "true_false") {
+      // Alternate true and false statements from the same question.
+      const wrong = q.options.find((_, k) => k !== q.correct_index) ?? right;
+      const isTrue = i % 2 === 0;
+      return {
+        ...base,
+        content: `True or false: ${isTrue ? right : wrong} (${q.content})`,
+        options: ["True", "False"],
+        correct_index: isTrue ? 0 : 1,
+        question_type: "true_false",
+        points: 1,
+        explanation: q.explanation,
+      };
+    }
+    return { ...base, content: q.content, options: q.options, correct_index: q.correct_index, question_type: "multiple_choice", points: 1, explanation: q.explanation };
+  });
+  reweigh(ctx, quiz.id);
+  return { questions };
 });
 
 route("POST", "/api/faculty/assessments/:id/questions/generate-from-lesson", async (ctx) => {
@@ -629,6 +705,72 @@ route("GET", "/api/faculty/assessments/:id/essays", (ctx) => {
         awaiting_grading: essay.awaiting,
         essays: essay.rows,
       };
+    }),
+  };
+});
+
+route("GET", "/api/faculty/assessments/:id/answers", (ctx) => {
+  if (!staffOnly(ctx)) return forbidden();
+  const { db } = ctx;
+  const quiz = db.quizzes.find((q) => q.id === ctx.params.id);
+  if (!quiz) return notFound("Assessment not found");
+  const studentId = ctx.query.get("student_id");
+  if (!studentId) return json({ error: "student_id is required" }, 400);
+  if (!scopedIds(ctx).has(studentId)) return notFound("Student not found");
+  const tries = db.attempts
+    .filter((a) => a.assessment_id === quiz.id && a.student_id === studentId && a.status === "submitted")
+    .sort((a, b) => (b.submitted_at ?? "").localeCompare(a.submitted_at ?? ""));
+  const questions = questionsOf(ctx, quiz.id);
+  return {
+    attempts: tries.map((a, t) => {
+      // Demo tries keep only a score, so the answers are worked back from it:
+      // as many right as the score says, the rest wrong, the same every visit.
+      const checked = questions.filter((q) => q.question_type !== "essay");
+      const right = Math.round(((a.score ?? 0) / 100) * checked.length);
+      const wrong = new Set(checked.filter((_, i) => (i + t) % Math.max(1, checked.length) >= right).map((q) => q.id));
+      return {
+        attempt_id: a.id,
+        submitted_at: a.submitted_at,
+        score: a.score,
+        time_taken_seconds: a.time_taken_seconds,
+        answers: questions.map((q, i) => {
+          if (q.question_type === "essay") {
+            const essay = essayAttempt(ctx, quiz.id, a, t).rows.find((r) => r.question_id === q.id);
+            const max = essay?.max_points ?? q.points ?? 10;
+            const earned = essay?.points_awarded ?? null;
+            return {
+              question_id: q.id, position: q.position, type: "essay", question: q.content, options: [],
+              selected_index: null, selected_text: null, correct_index: null, correct_text: null,
+              is_correct: earned !== null && earned >= max * 0.75, explanation: q.explanation || null,
+              time_spent_seconds: null, essay_points: earned, essay_max_points: max,
+            };
+          }
+          const isWrong = wrong.has(q.id);
+          const picked = isWrong ? (q.correct_index + 1) % Math.max(1, q.options.length) : q.correct_index;
+          return {
+            question_id: q.id, position: q.position, type: q.question_type, question: q.content, options: q.options,
+            selected_index: picked, selected_text: q.options[picked] ?? null, correct_index: q.correct_index,
+            correct_text: q.options[q.correct_index] ?? null, is_correct: !isWrong, explanation: q.explanation || null,
+            time_spent_seconds: 20 + ((i * 7 + t) % 40), essay_points: null, essay_max_points: null,
+          };
+        }),
+      };
+    }),
+  };
+});
+
+/** The AI's recommendation for essays it has not graded: the same grade it gives the ones it does. */
+route("POST", "/api/faculty/attempts/:id/essays/suggest", async (ctx) => {
+  if (!staffOnly(ctx)) return forbidden();
+  const { db } = ctx;
+  const attempt = db.attempts.find((a) => a.id === ctx.params.id);
+  if (!attempt || !scopedIds(ctx).has(attempt.student_id)) return notFound("Attempt not found");
+  await sleep(900);
+  const rows = essayAttempt(ctx, attempt.assessment_id, attempt, 0).rows.filter((r) => r.points_awarded === null);
+  return {
+    suggestions: rows.map((r, i) => {
+      const k = i % DEMO_AI_SHARES.length;
+      return { question_id: r.question_id, points: Math.round(r.max_points * DEMO_AI_SHARES[k]), feedback: DEMO_AI_FEEDBACK[k] };
     }),
   };
 });

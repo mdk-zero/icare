@@ -77,6 +77,7 @@ for a QA report to quote. Each spec lists its test cases at the top.
 | `public-pages.spec.ts` | TC-PUB-01 to 05: public pages, landing links, not-found page, app download link, sign-in links | nobody |
 | `demo.spec.ts` | TC-DEMO-01 to 03: the demo portals, no API calls from the demo, logging out of it | demo |
 | `instructor.spec.ts` | TC-INS-01 every page (real account); TC-INS-02 to 06: search, reports, Library, Help, quiz results | faculty, then demo |
+| `quiz-answers.spec.ts` | TC-QZ-01 to 05: the AI writes every question type each on a criterion, an essay's grading notes and other questions' explanations can be edited, a student's answers open from the results, no answers for a student who has not submitted | demo |
 | `dean.spec.ts` | TC-DEAN-01 every page (real account); TC-DEAN-02 to 05: sections, CSV export, reports, ward layout | admin, then demo |
 | `admin.spec.ts` | TC-ADM-01 every page; TC-ADM-02 kept out of the teaching portals | super admin |
 | `appearance.spec.ts` | TC-UI-01, 02: the colour theme | demo |
